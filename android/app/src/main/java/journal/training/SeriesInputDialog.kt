@@ -196,6 +196,7 @@ internal fun SeriesInputDialog(
                 } else if (method == InputMethod.Cells) {
                     NumberPad(results, activeCell(), ::selectCell, ::enterScore)
                 } else {
+                    if (method == InputMethod.Photo) PhotoAttachment(dao, seriesId)
                     OutlinedTextField(auxiliary, { value ->
                         if (drafts.putSeriesValue(trainingId, auxiliaryKey, value)) auxiliary = value
                     }, enabled = editable, label = {

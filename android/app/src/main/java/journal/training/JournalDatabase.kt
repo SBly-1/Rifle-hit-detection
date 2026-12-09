@@ -99,6 +99,25 @@ abstract class JournalDao : ScoreEdits() {
 
     @Insert protected abstract suspend fun insertResults(rows: List<ResultRow>)
 
+    @Query("SELECT * FROM attachments WHERE seriesId = :seriesId")
+    abstract fun observeAttachment(seriesId: String): Flow<AttachmentRow?>
+
+    @Query("SELECT fileRef FROM attachments")
+    abstract fun observePhotoRefs(): Flow<List<String>>
+
+    @Query("SELECT fileRef FROM attachments")
+    abstract suspend fun photoRefs(): List<String>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM marks WHERE seriesId = :seriesId)")
+    protected abstract suspend fun sheetHasMarks(seriesId: String): Boolean
+
+    @Transaction
+    open suspend fun attachToEmptySheet(row: AttachmentRow): Boolean {
+        if (attachment(row.seriesId) != null || sheetHasMarks(row.seriesId)) return false
+        insertAttachment(row)
+        return true
+    }
+
     @Insert abstract suspend fun insertAttachment(row: AttachmentRow)
     @Insert abstract suspend fun insertMark(row: MarkRow)
 

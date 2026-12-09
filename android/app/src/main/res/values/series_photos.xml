@@ -1,0 +1,8 @@
+<resources>
+    <string name="series_photo">Фото серии</string>
+    <string name="photo_camera">Снять фото</string>
+    <string name="photo_picker">Выбрать фото</string>
+    <string name="photo_attached">Фото прикреплено</string>
+    <string name="photo_import_failed">Не удалось прочитать или сохранить фото. Попробуйте ещё раз.</string>
+    <string name="photo_sheet_used">У серии уже есть фон или отметки.</string>
+</resources>
