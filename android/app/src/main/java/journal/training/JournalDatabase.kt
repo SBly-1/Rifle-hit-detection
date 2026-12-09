@@ -41,7 +41,7 @@ class AssignMarkPages : AutoMigrationSpec {
 }
 
 @Dao
-abstract class JournalDao : MarkEdits() {
+abstract class JournalDao : BackupQueries() {
     @Query("SELECT * FROM trainings ORDER BY date DESC, time DESC, id")
     abstract fun observeTrainings(): Flow<List<TrainingRow>>
 

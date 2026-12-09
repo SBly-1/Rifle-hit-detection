@@ -19,6 +19,8 @@ internal class TrainingDraftStore(context: Context) {
         return saved
     }
 
+    fun backupValues(): Map<String, *> = buffers.all
+
     fun putCard(row: TrainingRow): Boolean {
         val fields = JSONObject().put("title", row.title).put("date", row.date)
             .put("time", row.time).put("note", row.note)

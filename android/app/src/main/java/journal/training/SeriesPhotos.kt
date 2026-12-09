@@ -17,6 +17,8 @@ import kotlinx.coroutines.withContext
 internal class SeriesPhotos(filesDir: File) {
     private val directory = File(filesDir, "series-photos")
 
+    suspend fun <T> withPhotoFiles(block: suspend () -> T): T = fileChanges.withLock { block() }
+
     fun file(row: AttachmentRow): File {
         require(row.fileRef == File(row.fileRef).name && row.fileRef !in setOf("", ".", ".."))
         return File(directory, row.fileRef)
