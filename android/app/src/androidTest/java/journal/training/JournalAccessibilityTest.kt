@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -59,6 +60,41 @@ class JournalAccessibilityTest {
                 click(label)
                 assertEquals(score, chosen.get())
             }
+        }
+    }
+
+    @Test fun selectedScoreIsReplacedAfterAppendingTwoCells() {
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val training = UUID.randomUUID().toString()
+        val drafts = TrainingDraftStore(context)
+        try {
+            val dao = db.journalDao()
+            val series = runBlocking {
+                dao.insertTraining(TrainingRow(training, "2025-03-16", "Баланс"))
+                dao.addSeries(training, null)
+            }
+            withScreen({ SeriesInputDialog(dao, drafts, training, series, "Серия 1", onClose = {}) }, fontScale = 1f) {
+                fun enter(value: Int) = click(context.getString(R.string.pad_enter_value, value))
+                fun cell(index: Int, value: Int) = context.getString(R.string.pad_cell_value, index, value.toString())
+                click(context.getString(R.string.mode_keyboard))
+                click(context.getString(R.string.mode_cells))
+                enter(6)
+                enter(8)
+                awaitNode(cell(2, 8))
+                val before = runBlocking { dao.results(series) }
+                assertEquals(listOf("6", "8"), before.map { it.value })
+                click(cell(1, 6))
+                assertSelected(cell(1, 6))
+                enter(9)
+                val after = runBlocking {
+                    withTimeout(8_000) { dao.observeResults(series).first { it != before } }
+                }
+                assertEquals(listOf("9", "8"), after.map { it.value })
+                assertEquals(before.map { it.id }, after.map { it.id })
+            }
+        } finally {
+            drafts.finishDeletion(training)
+            db.close()
         }
     }
 
@@ -137,10 +173,10 @@ class JournalAccessibilityTest {
         throw AssertionError("Для «$label» отсутствует состояние «$expected»")
     }
 
-    private fun withScreen(screen: @Composable () -> Unit, check: () -> Unit) {
+    private fun withScreen(screen: @Composable () -> Unit, fontScale: Float = 2f, check: () -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity -> activity.setContent {
-                val density = Density(LocalDensity.current.density, fontScale = 2f)
+                val density = Density(LocalDensity.current.density, fontScale = fontScale)
                 CompositionLocalProvider(LocalDensity provides density) {
                     MaterialTheme { Box(Modifier.width(320.dp)) { screen() } }
                 }
