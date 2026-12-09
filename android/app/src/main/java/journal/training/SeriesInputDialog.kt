@@ -120,10 +120,10 @@ internal fun SeriesInputDialog(
 
     fun enterScore(score: Int) {
         if (submission != null || padFailed || editingHistory) return
-        if (loaded == null) return
-        val target = activeCell()
-        val current = results.indexOfFirst { it.id == target }
-        val next = if (current >= 0) results.getOrNull(current + 1)?.id else null
+        val currentResults = loaded ?: return
+        val current = currentResults.indexOfFirst { it.id == selectedId }
+        val target = currentResults.getOrNull(current)?.id
+        val next = if (current >= 0) currentResults.getOrNull(current + 1)?.id else null
         if (padQueue.enqueue(target, score, next)) selectedId = next
     }
 
