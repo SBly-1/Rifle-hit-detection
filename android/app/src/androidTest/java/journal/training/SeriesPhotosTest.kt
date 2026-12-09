@@ -8,6 +8,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -106,6 +108,54 @@ class SeriesPhotosTest {
         } finally {
             db.close()
             context.deleteDatabase(name)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun replacementCommitsOnlyOnceAndPreservesScoresAndBlankSheet() = runBlocking {
+        val root = File(context.filesDir, "replace-${UUID.randomUUID()}")
+        val photos = SeriesPhotos(root)
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        try {
+            val dao = db.journalDao()
+            dao.insertTraining(TrainingRow("t", "2026-12-09", "Замена"))
+            val series = dao.addSeries("t", null)
+            val image = png()
+            assertTrue(photos.attach(dao, series) { image.inputStream() })
+            val old = checkNotNull(dao.attachment(series))
+            val scores = dao.appendResults(series, listOf("0", "9.5"))
+            val linked = MarkRow(seriesId = series, page = MarkPage.Photo, position = 0,
+                x = .4, y = .2, resultId = scores.first().id)
+            dao.insertMark(linked)
+            val removed = dao.addMark(series, MarkPage.Photo, .3, .7)
+            dao.deleteMark(series, MarkPage.Photo, removed)
+            val oldUndo = checkNotNull(dao.observeMarkUndo(series, MarkPage.Photo).first())
+            dao.addMark(series, MarkPage.Sheet, .1, .6)
+            val sheet = dao.observeMarks(series, MarkPage.Sheet).first()
+            val sheetUndo = dao.observeMarkUndo(series, MarkPage.Sheet).first()
+
+            // Decode failure happens before DB commit: original bytes, marks and undo survive.
+            assertTrue(runCatching { photos.attach(dao, series, old.id) { "broken".byteInputStream() } }.isFailure)
+            assertEquals(old, dao.attachment(series))
+            assertArrayEquals(image, photos.file(old).readBytes())
+            assertEquals(listOf(linked), dao.observeMarks(series, MarkPage.Photo).first())
+            assertEquals(oldUndo, dao.observeMarkUndo(series, MarkPage.Photo).first())
+
+            val attempts = List(2) { async { photos.attach(dao, series, old.id) { image.inputStream() } } }.awaitAll()
+            assertEquals(1, attempts.count { it })
+            val new = checkNotNull(dao.attachment(series))
+            assertNotEquals(old.id, new.id)
+            assertArrayEquals(image, photos.file(new).readBytes())
+            assertTrue(dao.observeMarks(series, MarkPage.Photo).first().isEmpty())
+            assertNull(dao.undoMark(series, MarkPage.Photo, oldUndo.operationId))
+            assertEquals(sheet, dao.observeMarks(series, MarkPage.Sheet).first())
+            assertEquals(sheetUndo, dao.observeMarkUndo(series, MarkPage.Sheet).first())
+            assertEquals(scores, dao.results(series))
+            photos.prune(dao)
+            assertEquals(listOf(new.fileRef), photos.file(new).parentFile!!.list()!!.toList())
+        } finally {
+            db.close()
             root.deleteRecursively()
         }
     }

@@ -157,6 +157,20 @@ abstract class JournalDao : MarkEdits() {
         return true
     }
 
+    @Query("UPDATE attachments SET id = :newId, fileRef = :fileRef WHERE seriesId = :seriesId AND id = :expectedId")
+    protected abstract suspend fun swapAttachment(seriesId: String, expectedId: String, newId: String, fileRef: String): Int
+
+    @Query("DELETE FROM marks WHERE seriesId = :seriesId AND page = :page")
+    protected abstract suspend fun clearPageMarks(seriesId: String, page: MarkPage)
+
+    @Transaction
+    open suspend fun replacePhoto(row: AttachmentRow, expectedId: String): Boolean {
+        if (swapAttachment(row.seriesId, expectedId, row.id, row.fileRef) != 1) return false
+        clearPageMarks(row.seriesId, MarkPage.Photo)
+        clearMarkUndo(row.seriesId, MarkPage.Photo)
+        return true
+    }
+
     @Insert abstract suspend fun insertAttachment(row: AttachmentRow)
 
     @Query("SELECT * FROM results WHERE seriesId = :seriesId ORDER BY position")

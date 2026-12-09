@@ -5,4 +5,8 @@
     <string name="photo_attached">Фото прикреплено</string>
     <string name="photo_import_failed">Не удалось прочитать или сохранить фото. Попробуйте ещё раз.</string>
     <string name="photo_sheet_used">У серии уже есть фон или отметки.</string>
+    <string name="photo_replace">Заменить фото</string>
+    <string name="photo_replace_question">Заменить фото серии?</string>
+    <string name="photo_replace_effect">После загрузки нового снимка отметки на прежнем фото будут удалены. Оценки серии и отметки на чистом листе сохранятся.</string>
+    <string name="photo_replacement_stale">Фото серии уже изменилось. Проверьте текущий снимок перед заменой.</string>
 </resources>

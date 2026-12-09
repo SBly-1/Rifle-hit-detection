@@ -6,6 +6,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -20,7 +22,12 @@ internal class SeriesPhotos(filesDir: File) {
         return File(directory, row.fileRef)
     }
 
-    suspend fun attach(dao: JournalDao, seriesId: String, source: () -> InputStream): Boolean =
+    suspend fun attach(
+        dao: JournalDao,
+        seriesId: String,
+        expectedPhotoId: String? = null,
+        source: () -> InputStream,
+    ): Boolean =
         withContext(Dispatchers.IO) {
             fileChanges.withLock {
                 if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Photo directory unavailable")
@@ -37,8 +44,10 @@ internal class SeriesPhotos(filesDir: File) {
                     }
                     val preview = sampledPhoto(copy, 160) ?: throw IOException("Unreadable image")
                     preview.recycle()
+                    currentCoroutineContext().ensureActive()
                     withContext(NonCancellable) {
-                        retained = dao.attachFirstPhoto(row)
+                        retained = if (expectedPhotoId == null) dao.attachFirstPhoto(row)
+                            else dao.replacePhoto(row, expectedPhotoId)
                     }
                     retained
                 } finally {
