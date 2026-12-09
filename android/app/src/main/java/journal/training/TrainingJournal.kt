@@ -5,6 +5,8 @@ import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -91,7 +93,7 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
     val screenState = rememberSaveableStateHolder()
 
     Scaffold { insets ->
-        val content = Modifier.fillMaxSize().padding(insets)
+        val content = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()
         val rows = history
         val id = selectedId
         when {

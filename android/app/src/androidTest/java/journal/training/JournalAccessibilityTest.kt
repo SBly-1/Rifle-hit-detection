@@ -1,0 +1,185 @@
+package journal.training
+
+import android.graphics.Rect
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.room.Room
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class JournalAccessibilityTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val context = instrumentation.targetContext
+
+    @Test fun digitKeysHaveReachable48DpTargetsAndSpokenCellSelection() {
+        val chosen = AtomicInteger(-1)
+        val cell = ResultRow("existing", "s", 0, "4.5")
+        withScreen({
+            var active by remember { mutableStateOf<String?>(cell.id) }
+            Column(Modifier.width(208.dp)) { NumberPad(listOf(cell), active, { active = it }, chosen::set) }
+        }) {
+            val existing = context.getString(R.string.pad_cell_value, 1, "4,5")
+            assertSelected(existing)
+            val newCell = context.getString(R.string.pad_new_cell)
+            click(newCell)
+            assertSelected(newCell)
+            val minPixels = (48 * context.resources.displayMetrics.density).roundToInt() - 1
+            for (score in 0..10) {
+                val label = context.getString(R.string.pad_enter_value, score)
+                val node = awaitNode(label)
+                val bounds = Rect().also(node::getBoundsInScreen)
+                assertTrue("$label $bounds", bounds.width() >= minPixels && bounds.height() >= minPixels)
+                click(label)
+                assertEquals(score, chosen.get())
+            }
+        }
+    }
+
+    @Test fun selectedPointIsAnnouncedAndChangesViaMenu() {
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        try {
+            val dao = db.journalDao()
+            val series = runBlocking {
+                dao.insertTraining(TrainingRow("t", "2025-03-16", "Баланс"))
+                dao.addSeries("t", null).also { id ->
+                    dao.addMark(id, MarkPage.Sheet, .2, .4)
+                    dao.addMark(id, MarkPage.Sheet, .7, .6)
+                }
+            }
+            withScreen({ MarkEditorDialog(dao, series, file = null, onClose = {}) }) {
+                click(context.getString(R.string.mark_count, 2))
+                val second = context.getString(R.string.mark_number, 2)
+                click(second)
+                assertSelected(second)
+                click(second)
+                val first = context.getString(R.string.mark_number, 1)
+                click(first)
+                assertSelected(first)
+                awaitNode(context.getString(R.string.confirm_mark_page), scroll = true)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun saveDraftAfterEnteringTitleAtLargeFontAndNarrowWidth() {
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val title = "Баланс ${UUID.randomUUID()}"
+        try {
+            val dao = db.journalDao()
+            withScreen({ TrainingJournal(dao) }) {
+                click(context.getString(R.string.add_training), scroll = true)
+                awaitNode(context.getString(R.string.new_training))
+                fun titleField() = nodes().filter { it.isEditable }.minBy { node ->
+                    Rect().also(node::getBoundsInScreen).top
+                }
+                val edit = titleField()
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, title)
+                }
+                check(edit.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+                instrumentation.waitForIdleSync()
+                check(titleField().performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+                instrumentation.waitForIdleSync()
+                val deadline = SystemClock.uptimeMillis() + 5000
+                while (TrainingDraftStore(context).cards().none { it.title == title } && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(60)
+                assertTrue("Название не передано в форму", TrainingDraftStore(context).cards().any { it.title == title })
+                click(context.getString(R.string.save_training), scroll = true)
+                awaitNode(context.getString(R.string.add_training), scroll = true)
+                val row = runBlocking { dao.observeTrainings().first() }.single()
+                assertEquals(title, row.title)
+                assertFalse(row.completed)
+            }
+        } finally {
+            val drafts = TrainingDraftStore(context)
+            drafts.cards().filter { it.title == title }.forEach { drafts.finishDeletion(it.id) }
+            db.close()
+        }
+    }
+
+    private fun assertSelected(label: String) {
+        val expected = context.getString(R.string.journal_selected)
+        val deadline = SystemClock.uptimeMillis() + 6_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            val node = nodes().find { matches(it, label) }
+            if (generateSequence(node) { it.parent }.any {
+                AccessibilityNodeInfoCompat.wrap(it).stateDescription?.toString() == expected
+            }) return
+            SystemClock.sleep(60)
+        }
+        throw AssertionError("Для «$label» отсутствует состояние «$expected»")
+    }
+
+    private fun withScreen(screen: @Composable () -> Unit, check: () -> Unit) {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                val density = Density(LocalDensity.current.density, fontScale = 2f)
+                CompositionLocalProvider(LocalDensity provides density) {
+                    MaterialTheme { Box(Modifier.width(320.dp)) { screen() } }
+                }
+            } }
+            check()
+        }
+    }
+
+    private fun click(label: String, scroll: Boolean = false) {
+        val node = awaitNode(label, scroll)
+        val target = generateSequence(node) { it.parent }.first { it.isClickable }
+        assertTrue("Недоступно действие «$label», enabled=${target.isEnabled}", target.isEnabled && target.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        instrumentation.waitForIdleSync()
+    }
+
+    private fun nodes(): List<AccessibilityNodeInfo> = buildList {
+        fun visit(node: AccessibilityNodeInfo?) {
+            node ?: return
+            add(node)
+            for (index in 0 until node.childCount) visit(node.getChild(index))
+        }
+        visit(instrumentation.uiAutomation.rootInActiveWindow)
+    }
+
+    private fun matches(node: AccessibilityNodeInfo, label: String) =
+        node.text?.lines()?.contains(label) == true || node.contentDescription?.lines()?.contains(label) == true
+
+    private fun awaitNode(label: String, scroll: Boolean = false): AccessibilityNodeInfo {
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        var next = SystemClock.uptimeMillis() + 650
+        while (SystemClock.uptimeMillis() < deadline) {
+            val tree = nodes()
+            tree.firstOrNull { it.isVisibleToUser && matches(it, label) }?.let { return it }
+            if (scroll && SystemClock.uptimeMillis() >= next) {
+                tree.filter { it.isScrollable }.any { it.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
+                next = SystemClock.uptimeMillis() + 650
+            }
+            SystemClock.sleep(60)
+        }
+        throw AssertionError("В дереве доступности нет «$label»")
+    }
+}

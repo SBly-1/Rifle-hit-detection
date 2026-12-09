@@ -6,7 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -29,6 +29,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import java.io.File
 import kotlinx.coroutines.launch
@@ -84,15 +87,20 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
         }
         if (editing) {
             var menuOpen by remember { mutableStateOf(false) }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val selectedState = stringResource(R.string.journal_selected)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box {
-                    TextButton(enabled = rows.isNotEmpty(), onClick = { menuOpen = true }) {
+                    TextButton(enabled = rows.isNotEmpty(), onClick = { menuOpen = true }, modifier = Modifier.semantics {
+                        if (selected != null) stateDescription = selectedState
+                    }) {
+                        if (selected != null) SelectedCheck()
                         Text(if (selected == null) stringResource(R.string.mark_count, rows.size)
                             else stringResource(R.string.mark_number, rows.indexOf(selected) + 1))
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         rows.forEachIndexed { index, row ->
                             DropdownMenuItem(text = { Text(stringResource(R.string.mark_number, index + 1)) },
+                                modifier = Modifier.semantics { this.selected = row.id == selectedId },
                                 onClick = { selectedId = row.id; menuOpen = false })
                         }
                     }
@@ -197,6 +205,9 @@ private fun MarkOverlay(
                 drawCircle(Color.Black, radius + 1.dp.toPx(), center)
                 drawCircle(if (active) Color(0xFFFFB74D) else Color(0xFF61D8C6), radius, center)
                 drawCircle(Color.White, radius, center, style = Stroke(width = 1.5.dp.toPx()))
+                if (active) {
+                    drawCircle(Color.Black, radius + 4.dp.toPx(), center, style = Stroke(width = 2.dp.toPx()))
+                }
             }
         }
     }
