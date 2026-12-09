@@ -16,9 +16,9 @@ import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
 @Database(
-    entities = [TrainingRow::class, SeriesRow::class, ResultRow::class, AttachmentRow::class, MarkRow::class, ScoreUndo::class, MarkUndo::class],
-    version = 3,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3, spec = AssignMarkPages::class)],
+    entities = [TrainingRow::class, SeriesRow::class, ResultRow::class, AttachmentRow::class, MarkRow::class, ScoreUndo::class, MarkUndo::class, ImportDraftBatch::class],
+    version = 4,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3, spec = AssignMarkPages::class), AutoMigration(from = 3, to = 4)],
 )
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun journalDao(): JournalDao
@@ -41,7 +41,7 @@ class AssignMarkPages : AutoMigrationSpec {
 }
 
 @Dao
-abstract class JournalDao : BackupQueries() {
+abstract class JournalDao : ImportQueries() {
     @Query("SELECT * FROM trainings ORDER BY date DESC, time DESC, id")
     abstract fun observeTrainings(): Flow<List<TrainingRow>>
 

@@ -22,6 +22,7 @@ internal suspend fun exportJournal(
     val archive = File.createTempFile("journal-backup-", ".zip", cacheDir)
     try {
         photos.withPhotoFiles {
+            check(dao.importedDrafts() == null) { "Draft recovery is pending" }
             val snapshot = dao.readBackupSnapshot(readDrafts)
             require(snapshot.attachments.size <= BackupFormat.maxEntries - 2)
             val data = snapshot.dataJson().toString().toByteArray(Charsets.UTF_8)

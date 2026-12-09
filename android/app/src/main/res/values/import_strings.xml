@@ -1,0 +1,13 @@
+<resources>
+    <string name="backup_import">Импорт журнала</string>
+    <string name="import_checking">Проверяем архив…</string>
+    <string name="import_writing">Восстанавливаем журнал…</string>
+    <string name="import_preview">Тренировок в архиве: %1$d. Отличаются от сохранённых: %2$d. Идентичные записи будут пропущены.</string>
+    <string name="import_confirm">Восстановить</string>
+    <string name="import_skip">Сохранить местные версии</string>
+    <string name="import_replace">Заменить отличающиеся записи</string>
+    <string name="import_failed">Не удалось импортировать архив. Проверьте файл и свободное место.</string>
+    <string name="import_recovery">Не удалось восстановить черновики. Освободите место и повторите.</string>
+    <string name="import_retry">Повторить восстановление</string>
+    <string name="import_done">Добавлено: %1$d. Заменено: %2$d. Пропущено: %3$d.</string>
+</resources>

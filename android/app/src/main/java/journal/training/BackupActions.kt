@@ -57,4 +57,5 @@ internal fun BackupActions(dao: JournalDao) {
         picker.launch("journal-${LocalDate.now()}.zip")
     }) { Text(stringResource(R.string.backup_export)) }
     status?.let { Text(stringResource(it)) }
+    ImportBackupAction()
 }

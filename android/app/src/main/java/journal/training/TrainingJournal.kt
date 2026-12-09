@@ -55,8 +55,26 @@ private val editingCardSaver = listSaver<TrainingRow, String>(
 internal fun TrainingJournal(dao: JournalDao) {
     val context = LocalContext.current
     val drafts = remember(context) { TrainingDraftStore(context) }
-    JournalDeletionGate(dao, drafts) { refreshRequests ->
-        JournalScreens(dao, drafts, refreshRequests)
+    val recoveryGeneration by ImportRecovery.needsRecovery.collectAsState()
+    var attempt by remember { mutableStateOf(0) }
+    var recovered by remember(recoveryGeneration, attempt) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(recoveryGeneration, attempt) {
+        recovered = try {
+            ImportRecovery.apply(dao, context)
+            true
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
+        }
+    }
+    when (recovered) {
+        true -> JournalDeletionGate(dao, drafts) { refreshRequests -> JournalScreens(dao, drafts, refreshRequests) }
+        false -> Column {
+            Text(stringResource(R.string.import_recovery))
+            TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.import_retry)) }
+        }
+        null -> CircularProgressIndicator()
     }
 }
 
@@ -65,6 +83,8 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
     var newId by rememberSaveable { mutableStateOf<String?>(null) }
     var newDate by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable(stateSaver = HistoryFilter.saver) { mutableStateOf(HistoryFilter()) }
+    val importRefresh by ImportRecovery.refresh.collectAsState()
+    LaunchedEffect(importRefresh) { refreshRequests() }
     val history by remember(dao) { dao.observeHistory() }.collectAsState(initial = null)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var progressOpen by rememberSaveable { mutableStateOf(false) }
@@ -81,7 +101,7 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
                     onBack = { progressOpen = false }, onOpen = { selectedId = it })
             }
             id == null -> HistoryList(
-                entries = remember(rows) { mergeJournalHistory(rows, drafts.cards()) },
+                entries = remember(rows, importRefresh) { mergeJournalHistory(rows, drafts.cards()) },
                 modifier = content,
                 filter = filter,
                 onFilterChange = { filter = it },
