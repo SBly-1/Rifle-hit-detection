@@ -1,6 +1,7 @@
 package journal.training
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -13,8 +14,9 @@ import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
 @Database(
-    entities = [TrainingRow::class, SeriesRow::class, ResultRow::class, AttachmentRow::class, MarkRow::class],
-    version = 1,
+    entities = [TrainingRow::class, SeriesRow::class, ResultRow::class, AttachmentRow::class, MarkRow::class, ScoreUndo::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
 )
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun journalDao(): JournalDao
@@ -30,7 +32,7 @@ abstract class JournalDatabase : RoomDatabase() {
 }
 
 @Dao
-abstract class JournalDao {
+abstract class JournalDao : ScoreEdits() {
     @Query("SELECT * FROM trainings ORDER BY date DESC, time DESC, id")
     abstract fun observeTrainings(): Flow<List<TrainingRow>>
 
@@ -70,9 +72,6 @@ abstract class JournalDao {
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM results WHERE seriesId = :seriesId")
     protected abstract suspend fun nextResultPosition(seriesId: String): Int
 
-    @Query("SELECT * FROM results WHERE id = :id")
-    protected abstract suspend fun resultById(id: String): ResultRow?
-
     suspend fun appendResults(seriesId: String, values: List<String>): List<ResultRow> =
         appendSubmission(seriesId, values, UUID.randomUUID().toString())
 
@@ -94,15 +93,12 @@ abstract class JournalDao {
             ResultRow("$operationId/$index", seriesId, firstPosition + index, value)
         }
         insertResults(rows)
+        rememberUndo(ScoreUndo(seriesId, operationId, ScoreChange.Append, appendedCount = rows.size))
         return rows
     }
 
     @Insert protected abstract suspend fun insertResults(rows: List<ResultRow>)
 
-    @Query("UPDATE results SET value = :value WHERE seriesId = :seriesId AND id = :id")
-    abstract suspend fun replaceResult(seriesId: String, id: String, value: String): Int
-
-    @Insert abstract suspend fun insertResult(row: ResultRow)
     @Insert abstract suspend fun insertAttachment(row: AttachmentRow)
     @Insert abstract suspend fun insertMark(row: MarkRow)
 

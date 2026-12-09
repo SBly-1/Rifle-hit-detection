@@ -214,7 +214,28 @@ private fun SeriesDraftDialog(
     var padFailed by remember { mutableStateOf(false) }
     var padRetry by remember { mutableStateOf(0) }
     val nextTap = padQueue.taps.firstOrNull()
-    val editable = submission == null && nextTap == null
+    val undo by remember(dao, seriesId) { dao.observeUndo(seriesId) }.collectAsState(initial = null)
+    val historyScope = rememberCoroutineScope()
+    var editingHistory by remember(seriesId) { mutableStateOf(false) }
+    var historyFailed by remember(seriesId) { mutableStateOf(false) }
+    val editable = submission == null && nextTap == null && !editingHistory
+
+    fun changeHistory(change: suspend () -> String?) {
+        if (submission != null || padQueue.taps.isNotEmpty() || editingHistory) return
+        editingHistory = true
+        historyFailed = false
+        historyScope.launch {
+            try {
+                selectedId = change()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                historyFailed = true
+            } finally {
+                editingHistory = false
+            }
+        }
+    }
 
     LaunchedEffect(nextTap, padRetry) {
         val tap = nextTap ?: return@LaunchedEffect
@@ -234,7 +255,7 @@ private fun SeriesDraftDialog(
     }
 
     fun enterScore(score: Int) {
-        if (submission != null || padFailed) return
+        if (submission != null || padFailed || editingHistory) return
         val target = selectedId
         if (padQueue.enqueue(target, score)) {
             val current = results.indexOfFirst { it.id == target }
@@ -263,7 +284,7 @@ private fun SeriesDraftDialog(
     }
 
     AlertDialog(
-        onDismissRequest = { if (nextTap == null) onClose() },
+        onDismissRequest = { if (nextTap == null && !editingHistory) onClose() },
         title = { Text(label) },
         text = {
             Column(
@@ -297,6 +318,27 @@ private fun SeriesDraftDialog(
                         Text(stringResource(R.string.series_draft))
                     })
                 }
+                if (method == InputMethod.Keyboard || method == InputMethod.Cells) {
+                    TextButton(enabled = editable && undo != null, onClick = {
+                        undo?.let { action -> changeHistory { dao.undoLast(seriesId, action.operationId) } }
+                    }) { Text(stringResource(R.string.score_undo)) }
+                    if (method == InputMethod.Cells) {
+                        TextButton(enabled = editable && results.any { it.id == selectedId }, onClick = {
+                            val index = results.indexOfFirst { it.id == selectedId }
+                            val selected = results.getOrNull(index)
+                            if (selected != null) {
+                                val neighbor = results.getOrNull(index + 1) ?: results.getOrNull(index - 1)
+                                changeHistory {
+                                    dao.deleteResult(seriesId, selected.id)
+                                    neighbor?.id
+                                }
+                            }
+                        }) { Text(stringResource(R.string.score_delete)) }
+                    }
+                    if (historyFailed) {
+                        Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
+                    }
+                }
                 if (padFailed) {
                     Text(stringResource(R.string.pad_write_failed), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { padRetry++ }) { Text(stringResource(R.string.scores_retry)) }
@@ -312,7 +354,7 @@ private fun SeriesDraftDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = nextTap == null, onClick = onClose) { Text(stringResource(R.string.back_to_training)) }
+            TextButton(enabled = nextTap == null && !editingHistory, onClick = onClose) { Text(stringResource(R.string.back_to_training)) }
         },
     )
 }

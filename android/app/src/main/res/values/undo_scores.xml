@@ -1,0 +1,4 @@
+<resources>
+    <string name="score_undo">Отменить последнее действие</string>
+    <string name="score_delete">Удалить выбранную ячейку</string>
+</resources>

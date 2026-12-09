@@ -17,6 +17,8 @@ android {
         versionName = "0.1"
     }
 
+    sourceSets["androidTest"].assets.srcDir("schemas")
+
     buildFeatures {
         compose = true
     }
