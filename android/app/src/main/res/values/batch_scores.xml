@@ -1,0 +1,6 @@
+<resources>
+    <string name="batch_preview_count">Предпросмотр · значений: %1$d</string>
+    <string name="batch_valid_token">%1$d. %2$s</string>
+    <string name="batch_invalid_token">%1$d. «%2$s» — исправьте значение</string>
+    <string name="batch_confirm">Добавить все (%1$d)</string>
+</resources>

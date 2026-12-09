@@ -7,6 +7,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -35,10 +36,12 @@ internal fun KeyboardScoreEntry(
     enabled: Boolean,
     onSubmit: (List<String>) -> Unit,
 ) {
-    val score = parseScore(text)
-    val invalid = text.isNotBlank() && score == null
+    val tokens = remember(text) { parseScoreTokens(text) }
+    val scores = remember(tokens) { tokens.confirmedScores() }
+    val multiple = tokens.size > 1
+    val invalid = tokens.isNotEmpty() && scores == null
     fun submit() {
-        if (enabled && score != null) onSubmit(listOf(score))
+        if (enabled && scores != null) onSubmit(scores)
     }
 
     OutlinedTextField(
@@ -55,11 +58,12 @@ internal fun KeyboardScoreEntry(
             Text(stringResource(if (invalid) R.string.score_invalid else R.string.score_range))
         },
         isError = invalid,
-        singleLine = true,
+        maxLines = 3,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
         keyboardActions = KeyboardActions(onDone = { submit() }),
     )
-    Button(enabled = enabled && score != null, onClick = ::submit) {
-        Text(stringResource(R.string.score_add))
+    if (multiple) ScoreBatchPreview(tokens)
+    Button(enabled = enabled && scores != null, onClick = ::submit) {
+        Text(if (multiple) stringResource(R.string.batch_confirm, tokens.size) else stringResource(R.string.score_add))
     }
 }
