@@ -34,8 +34,14 @@ internal class TrainingDraftStore(context: Context) {
 
     fun clearCard(id: String) = buffers.edit().remove("card/$id").persist()
 
-    fun clearTraining(id: String): Boolean {
-        val edit = buffers.edit().remove("card/$id")
+    fun pendingDeletions(): List<String> = buffers.all.keys
+        .filter { it.startsWith("deleting/") }.map { it.removePrefix("deleting/") }
+
+    fun requestDeletion(id: String): Boolean = buffers.edit().putBoolean("deleting/$id", true).persist()
+
+    // Removing the request and its editing buffers in one disk commit prevents orphan drafts.
+    fun finishDeletion(id: String): Boolean {
+        val edit = buffers.edit().remove("card/$id").remove("deleting/$id")
         for (key in buffers.all.keys.filter { it.startsWith("series/$id/") }) edit.remove(key)
         return edit.persist()
     }

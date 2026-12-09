@@ -22,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +57,14 @@ private val editingCardSaver = listSaver<TrainingRow, String>(
 internal fun TrainingJournal(dao: JournalDao) {
     val context = LocalContext.current
     val drafts = remember(context) { TrainingDraftStore(context) }
+    JournalDeletionGate(dao, drafts) { refreshRequests ->
+        JournalScreens(dao, drafts, refreshRequests)
+    }
+}
+
+@Composable
+private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshRequests: () -> Unit) {
+    var newId by remember { mutableStateOf<String?>(null) }
     val trainings by remember(dao) { dao.observeTrainings() }.collectAsState(initial = null)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -73,9 +82,12 @@ internal fun TrainingJournal(dao: JournalDao) {
                         .sortedWith(compareByDescending<TrainingRow> { it.date }.thenByDescending { it.time }.thenBy { it.id })
                 },
                 modifier = content,
-                onAdd = { selectedId = UUID.randomUUID().toString() },
+                onAdd = { newId = UUID.randomUUID().toString(); selectedId = newId },
                 onOpen = { selectedId = it },
             )
+            id != newId && rows.none { it.id == id } && drafts.card(id) == null -> {
+                LaunchedEffect(id) { selectedId = null }
+            }
             else -> TrainingForm(
                 id = id,
                 original = rows.find { it.id == id },
@@ -83,6 +95,7 @@ internal fun TrainingJournal(dao: JournalDao) {
                 dao = dao,
                 modifier = content,
                 onClose = { selectedId = null },
+                onDeletionRequested = { selectedId = null; refreshRequests() },
             )
         }
     }
@@ -116,6 +129,7 @@ private fun JournalList(
                     Text(row.title.ifBlank { stringResource(R.string.training_untitled) }, style = MaterialTheme.typography.titleLarge)
                     if (row.completed) {
                         Text(stringResource(R.string.training_completed), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { onOpen(row.id) }) { Text(stringResource(R.string.edit_completed_training)) }
                     } else {
                         Text(stringResource(R.string.training_draft), style = MaterialTheme.typography.labelMedium)
                         TextButton(onClick = { onOpen(row.id) }) { Text(stringResource(R.string.continue_training)) }
@@ -136,6 +150,7 @@ private fun TrainingForm(
     dao: JournalDao,
     modifier: Modifier,
     onClose: () -> Unit,
+    onDeletionRequested: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -222,5 +237,11 @@ private fun TrainingForm(
             }
         }
         if (original != null) TrainingSeriesSection(dao, id)
+        TrainingDeletionAction(
+            drafts = drafts,
+            training = original ?: card.takeIf { drafts.card(id) != null },
+            enabled = !saving,
+            onRequested = onDeletionRequested,
+        )
     }
 }
