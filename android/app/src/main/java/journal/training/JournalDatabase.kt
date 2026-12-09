@@ -78,6 +78,36 @@ abstract class JournalDao : MarkEdits() {
     @Query("SELECT * FROM results WHERE seriesId = :seriesId ORDER BY position")
     abstract fun observeResults(seriesId: String): Flow<List<ResultRow>>
 
+    @Query("UPDATE marks SET resultId = :resultId, value = NULL WHERE id = :id")
+    protected abstract suspend fun setMarkResult(id: String, resultId: String?)
+
+    /** Score values are stored once in results. Unlinking a mark preserves the journal entry. */
+    @Transaction
+    open suspend fun confirmMarkScore(
+        seriesId: String, page: MarkPage, markId: String, choice: MarkScoreChoice,
+    ): Boolean {
+        val point = mark(seriesId, page, markId) ?: return false
+        val link = when (choice) {
+            MarkScoreChoice.Empty -> null
+            is MarkScoreChoice.Existing -> {
+                val target = resultById(choice.resultId) ?: return false
+                if (target.seriesId != seriesId) return false
+                target.id
+            }
+            is MarkScoreChoice.Entered -> {
+                val value = parseScore(choice.value) ?: return false
+                if (point.resultId == null) {
+                    appendResults(seriesId, listOf(value)).single().id
+                } else {
+                    if (replaceResult(seriesId, point.resultId, value) != 1) return false
+                    point.resultId
+                }
+            }
+        }
+        if (link != point.resultId || point.value != null) setMarkResult(markId, link)
+        return true
+    }
+
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM results WHERE seriesId = :seriesId")
     protected abstract suspend fun nextResultPosition(seriesId: String): Int
 

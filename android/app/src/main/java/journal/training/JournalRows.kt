@@ -83,3 +83,9 @@ data class MarkRow(
         require(x in 0.0..1.0 && y in 0.0..1.0)
     }
 }
+
+sealed interface MarkScoreChoice {
+    data object Empty : MarkScoreChoice
+    data class Existing(val resultId: String) : MarkScoreChoice
+    data class Entered(val value: String) : MarkScoreChoice
+}

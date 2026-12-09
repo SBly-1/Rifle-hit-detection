@@ -1,0 +1,14 @@
+<resources>
+    <string name="mark_score_title">Оценка отметки</string>
+    <string name="mark_score_empty">Оценка: не указана</string>
+    <string name="mark_score_value">Оценка: %1$s</string>
+    <string name="mark_page_counts">Точек на листе: %1$d · Оценок в серии: %2$d</string>
+    <string name="mark_no_score">Без оценки</string>
+    <string name="mark_enter_score">Ввести число</string>
+    <string name="mark_existing_score">Связать с ячейкой</string>
+    <string name="mark_pick_cell">Выбрать ячейку</string>
+    <string name="mark_cell_label">Ячейка %1$d · %2$s</string>
+    <string name="mark_edits_cell">Значение изменится в ячейке %1$d.</string>
+    <string name="mark_unlink_info">Ячейка с оценкой останется в серии.</string>
+    <string name="confirm_mark_page">Подтвердить разметку</string>
+</resources>

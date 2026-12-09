@@ -37,6 +37,7 @@ import kotlinx.coroutines.launch
 internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, onClose: () -> Unit) {
     val page = if (file == null) MarkPage.Sheet else MarkPage.Photo
     val marks by remember(dao, seriesId, page) { dao.observeMarks(seriesId, page) }.collectAsState(initial = null)
+    val scores by remember(dao, seriesId) { dao.observeResults(seriesId) }.collectAsState(initial = null)
     val undo by remember(dao, seriesId, page) { dao.observeMarkUndo(seriesId, page) }.collectAsState(initial = null)
     val rows = marks.orEmpty()
     var selectedId by rememberSaveable(seriesId, page) { mutableStateOf<String?>(null) }
@@ -75,6 +76,12 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
             onMove = { id, point -> selectedId = id; move(id, point.x.toDouble(), point.y.toDouble()) },
         )
     }, controls = { editing ->
+        scores?.let { values ->
+            if (marks != null) Text(
+                stringResource(R.string.mark_page_counts, rows.size, values.size),
+                style = MaterialTheme.typography.labelLarge,
+            )
+        }
         if (editing) {
             var menuOpen by remember { mutableStateOf(false) }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -101,11 +108,21 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
                 }) { Text(stringResource(R.string.mark_undo)) }
             }
             selected?.let { row ->
+                scores?.let { values ->
+                    MarkScoreEditor(row, values, !busy, failed) { choice, close ->
+                        write {
+                            if (dao.confirmMarkScore(seriesId, page, row.id, choice)) close() else failed = true
+                        }
+                    }
+                }
                 MarkPositionControls(
                     mark = row, enabled = !busy,
                     onPreview = { sliderPreview = it },
                     onMove = { x, y -> move(row.id, x, y) },
                 )
+            }
+            TextButton(onClick = onClose, enabled = !busy && marks != null && scores != null) {
+                Text(stringResource(R.string.confirm_mark_page))
             }
         }
         if (failed) Text(stringResource(R.string.mark_write_error), color = MaterialTheme.colorScheme.error)
