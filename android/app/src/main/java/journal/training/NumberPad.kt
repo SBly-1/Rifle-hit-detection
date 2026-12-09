@@ -48,7 +48,7 @@ internal fun ResultCells(results: List<ResultRow>, selectedId: String?, onSelect
                     .semantics { contentDescription = label; if (active) stateDescription = selectedState },
                 leadingIcon = if (active) ({ SelectedCheck() }) else null,
                 label = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(modifier = Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(stringResource(R.string.pad_cell_number, index + 1), style = MaterialTheme.typography.labelSmall)
                         Text(displayValue, style = MaterialTheme.typography.titleMedium)
                     }
@@ -65,7 +65,7 @@ internal fun ResultCells(results: List<ResultRow>, selectedId: String?, onSelect
                     if (selectedId == null) stateDescription = selectedState
                 },
                 leadingIcon = if (selectedId == null) ({ SelectedCheck() }) else null,
-                label = { Text("+") },
+                label = { Text("+", Modifier.clearAndSetSemantics {}) },
             )
         }
     }
@@ -100,7 +100,7 @@ internal fun NumberPad(
                             shape = MaterialTheme.shapes.medium,
                             contentPadding = PaddingValues(horizontal = 2.dp),
                         ) {
-                            Text(score.toString(), style = MaterialTheme.typography.titleMedium)
+                            Text(score.toString(), Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.titleMedium)
                         }
                     }
                     repeat(columns - scores.size) { Spacer(Modifier.weight(1f)) }
