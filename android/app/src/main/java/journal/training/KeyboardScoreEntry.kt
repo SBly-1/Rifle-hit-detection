@@ -15,6 +15,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import java.math.BigDecimal
@@ -31,11 +32,13 @@ internal fun parseScore(token: String): String? {
 
 @Composable
 internal fun KeyboardScoreEntry(
-    text: String,
-    onTextChange: (String) -> Unit,
+    input: TextFieldValue,
+    onTextChange: (TextFieldValue) -> Unit,
     enabled: Boolean,
+    replacingCell: Boolean,
     onSubmit: (List<String>) -> Unit,
 ) {
+    val text = input.text
     val tokens = remember(text) { parseScoreTokens(text) }
     val scores = remember(tokens) { tokens.confirmedScores() }
     val multiple = tokens.size > 1
@@ -45,7 +48,7 @@ internal fun KeyboardScoreEntry(
     }
 
     OutlinedTextField(
-        value = text,
+        value = input,
         onValueChange = onTextChange,
         modifier = Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
             val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
@@ -64,6 +67,13 @@ internal fun KeyboardScoreEntry(
     )
     if (multiple) ScoreBatchPreview(tokens)
     Button(enabled = enabled && scores != null, onClick = ::submit) {
-        Text(if (multiple) stringResource(R.string.batch_confirm, tokens.size) else stringResource(R.string.score_add))
+        Text(
+            when {
+                multiple && replacingCell -> stringResource(R.string.batch_append_at_end, tokens.size)
+                multiple -> stringResource(R.string.batch_confirm, tokens.size)
+                replacingCell -> stringResource(R.string.score_replace)
+                else -> stringResource(R.string.score_add)
+            },
+        )
     }
 }

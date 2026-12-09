@@ -1,0 +1,4 @@
+<resources>
+    <string name="batch_append_at_end">Добавить в конец: %1$d</string>
+    <string name="score_replace">Заменить значение</string>
+</resources>

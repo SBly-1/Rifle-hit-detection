@@ -19,14 +19,20 @@ internal class PadQueue(
     var taps by mutableStateOf(read())
         private set
 
-    fun enqueue(cell: String?, score: Int): Boolean {
+    fun enqueue(cell: String?, score: Int, nextCell: String?): Boolean {
         require(score in 0..10)
-        return store(taps + Tap(UUID.randomUUID().toString(), cell, score.toString()))
+        val next = taps + Tap(UUID.randomUUID().toString(), cell, score.toString())
+        if (!drafts.putPadTap(trainingId, seriesId, encode(next), nextCell)) return false
+        taps = next
+        return true
     }
 
     fun acknowledge(tap: Tap): Boolean {
         check(taps.first() == tap)
-        return store(taps.drop(1))
+        val next = taps.drop(1)
+        if (!drafts.putSeriesValue(trainingId, key, if (next.isEmpty()) null else encode(next))) return false
+        taps = next
+        return true
     }
 
     private fun read(): List<Tap> {
@@ -38,12 +44,7 @@ internal class PadQueue(
         }
     }
 
-    private fun store(next: List<Tap>): Boolean {
-        val encoded = if (next.isEmpty()) null else JSONArray().apply {
-            for (tap in next) put(JSONObject().put("id", tap.id).put("cell", tap.cell).put("score", tap.score))
-        }.toString()
-        if (!drafts.putSeriesValue(trainingId, key, encoded)) return false
-        taps = next
-        return true
-    }
+    private fun encode(next: List<Tap>): String = JSONArray().apply {
+        for (tap in next) put(JSONObject().put("id", tap.id).put("cell", tap.cell).put("score", tap.score))
+    }.toString()
 }

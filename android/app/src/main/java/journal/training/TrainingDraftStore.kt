@@ -55,24 +55,55 @@ internal class TrainingDraftStore(context: Context) {
         return buffers.edit().putString("series/$trainingId/$key", value).persist()
     }
 
-    data class ScoreSubmission(val id: String, val values: List<String>)
+    fun putKeyboardDraft(trainingId: String, seriesId: String, text: String, start: Int, end: Int): Boolean {
+        val prefix = "series/$trainingId/$seriesId"
+        return buffers.edit().putString("$prefix/input", text)
+            .putInt("$prefix/caretStart", start).putInt("$prefix/caretEnd", end).persist()
+    }
+
+    fun caret(trainingId: String, seriesId: String, length: Int): Pair<Int, Int> {
+        val prefix = "series/$trainingId/$seriesId"
+        return buffers.getInt("$prefix/caretStart", length).coerceIn(0, length) to
+            buffers.getInt("$prefix/caretEnd", length).coerceIn(0, length)
+    }
+
+    fun prepareModeDrafts(trainingId: String, seriesId: String, savedMethod: String) {
+        val prefix = "series/$trainingId/$seriesId"
+        if (buffers.getBoolean("$prefix/separateInputs", false)) return
+        val edit = buffers.edit()
+        if (savedMethod == "Photo" || savedMethod == "Sheet") {
+            // Previous releases shared one input buffer; preserve its contents in both relevant modes.
+            edit.putString("$prefix/$savedMethod/input", buffers.getString("$prefix/input", null))
+        }
+        edit.putBoolean("$prefix/separateInputs", true).persist()
+    }
+
+    fun putPadTap(trainingId: String, seriesId: String, queue: String, nextCell: String?): Boolean {
+        val prefix = "series/$trainingId/$seriesId"
+        return buffers.edit().putString("$prefix/padQueue", queue)
+            .putString("$prefix/selection", nextCell).persist()
+    }
+
+    data class ScoreSubmission(val id: String, val values: List<String>, val cell: String?)
 
     fun pendingScores(trainingId: String, seriesId: String): ScoreSubmission? {
         val raw = seriesValue(trainingId, "$seriesId/submission") ?: return null
         val json = JSONObject(raw)
         val values = json.getJSONArray("values")
-        return ScoreSubmission(json.getString("id"), List(values.length()) { values.getString(it) })
+        return ScoreSubmission(json.getString("id"), List(values.length()) { values.getString(it) },
+            json.optString("cell").ifEmpty { null })
     }
 
-    fun beginScores(trainingId: String, seriesId: String, values: List<String>): ScoreSubmission? {
-        val submission = ScoreSubmission(UUID.randomUUID().toString(), values)
-        val json = JSONObject().put("id", submission.id).put("values", JSONArray(values))
+    fun beginScores(trainingId: String, seriesId: String, values: List<String>, cell: String?): ScoreSubmission? {
+        val submission = ScoreSubmission(UUID.randomUUID().toString(), values, cell)
+        val json = JSONObject().put("id", submission.id).put("values", JSONArray(values)).put("cell", cell)
         return submission.takeIf { putSeriesValue(trainingId, "$seriesId/submission", json.toString()) }
     }
 
-    fun finishScores(trainingId: String, seriesId: String): Boolean {
+    fun finishScores(trainingId: String, seriesId: String, nextCell: String?): Boolean {
         val prefix = "series/$trainingId/$seriesId"
-        return buffers.edit().remove("$prefix/submission").remove("$prefix/input").persist()
+        return buffers.edit().remove("$prefix/submission").remove("$prefix/input").remove("$prefix/caretStart").remove("$prefix/caretEnd")
+            .putString("$prefix/selection", nextCell).persist()
     }
 
     fun clearSeries(trainingId: String, seriesId: String): Boolean {
