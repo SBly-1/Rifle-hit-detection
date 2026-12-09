@@ -1,19 +1,9 @@
 package journal.training
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,11 +12,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -47,7 +42,6 @@ internal fun SeriesInputDialog(
         mutableStateOf(InputMethod.entries.find { it.name == drafts.seriesValue(trainingId, "$seriesId/method") }
             ?: InputMethod.Keyboard)
     }
-    var menuOpen by remember { mutableStateOf(false) }
     var input by remember(seriesId) {
         drafts.prepareModeDrafts(trainingId, seriesId, method.name)
         val old = drafts.seriesValue(trainingId, "$seriesId/input").orEmpty()
@@ -163,85 +157,101 @@ internal fun SeriesInputDialog(
         }
     }
 
-    AlertDialog(
-        onDismissRequest = { if (canClose) onClose() },
-        title = { Text(label) },
-        text = {
-            Column(
-                Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(stringResource(R.string.input_mode), style = MaterialTheme.typography.labelLarge)
-                Box {
-                    OutlinedButton(enabled = editable, onClick = { menuOpen = true }) { Text(stringResource(method.label)) }
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        InputMethod.entries.forEach { option ->
-                            DropdownMenuItem(text = { Text(stringResource(option.label)) }, onClick = {
-                                if (drafts.putSeriesValue(trainingId, "$seriesId/method", option.name)) {
-                                    method = option
-                                    menuOpen = false
+    Dialog(onDismissRequest = { if (canClose) onClose() }, properties = DialogProperties(
+        usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
+    )) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
+                Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(enabled = canClose, onClick = onClose) {
+                            Icon(painterResource(R.drawable.ic_history_arrow), stringResource(R.string.back_to_training),
+                                Modifier.rotate(180f))
+                        }
+                        Text(label, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.headlineSmall)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                            .heightIn(min = maxHeight).padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(stringResource(R.string.input_mode), style = MaterialTheme.typography.titleMedium)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                InputMethod.entries.forEach { option ->
+                                    FilterChip(selected = method == option, enabled = editable, onClick = {
+                                        if (drafts.putSeriesValue(trainingId, "$seriesId/method", option.name)) method = option
+                                    }, label = { Text(stringResource(option.label)) })
                                 }
-                            })
-                        }
-                    }
-                }
-                if (method == InputMethod.Keyboard) {
-                    ResultCells(results, activeCell()) { if (editable) selectCell(it) }
-                    KeyboardScoreEntry(input, ::editText, editable, activeCell() != null) { values ->
-                        if (submission == null && text.isNotBlank()) {
-                            val target = activeCell().takeIf { values.size == 1 }
-                            submission = drafts.beginScores(trainingId, seriesId, values, target)
-                        }
-                    }
-                } else if (method == InputMethod.Cells) {
-                    NumberPad(results, activeCell(), ::selectCell, ::enterScore)
-                } else {
-                    when (method) {
-                        InputMethod.Photo -> PhotoAttachment(dao, seriesId)
-                        InputMethod.Sheet -> BlankSheetEntry(dao, seriesId)
-                        else -> Unit
-                    }
-                    OutlinedTextField(auxiliary, { value ->
-                        if (drafts.putSeriesValue(trainingId, auxiliaryKey, value)) auxiliary = value
-                    }, enabled = editable, label = {
-                        Text(stringResource(R.string.series_draft))
-                    })
-                }
-                if (method == InputMethod.Keyboard || method == InputMethod.Cells) {
-                    TextButton(enabled = editable && undo != null, onClick = {
-                        undo?.let { action -> changeHistory { dao.undoLast(seriesId, action.operationId) } }
-                    }) { Text(stringResource(R.string.score_undo)) }
-                    TextButton(enabled = editable && results.any { it.id == selectedId }, onClick = {
-                        val index = results.indexOfFirst { it.id == selectedId }
-                        val selected = results.getOrNull(index)
-                        if (selected != null) {
-                            val neighbor = results.getOrNull(index + 1) ?: results.getOrNull(index - 1)
-                            changeHistory {
-                                dao.deleteResult(seriesId, selected.id)
-                                neighbor?.id
+                            }
+                            if (method == InputMethod.Keyboard) {
+                                ResultCells(results, activeCell()) { if (editable) selectCell(it) }
+                                KeyboardScoreEntry(input, ::editText, editable, activeCell() != null) { values ->
+                                    if (submission == null && text.isNotBlank()) {
+                                        val target = activeCell().takeIf { values.size == 1 }
+                                        submission = drafts.beginScores(trainingId, seriesId, values, target)
+                                    }
+                                }
+                            } else if (method == InputMethod.Cells) {
+                                val selectedIndex = results.indexOfFirst { it.id == selectedId }
+                                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(if (selectedIndex < 0) stringResource(R.string.pad_append_next)
+                                            else stringResource(R.string.pad_replace_selected, selectedIndex + 1),
+                                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                        ResultCells(results, activeCell(), ::selectCell)
+                                    }
+                                }
+                                Spacer(Modifier.weight(1f))
+                                NumberPad(::enterScore)
+                            } else {
+                                when (method) {
+                                    InputMethod.Photo -> PhotoAttachment(dao, seriesId)
+                                    InputMethod.Sheet -> BlankSheetEntry(dao, seriesId)
+                                    else -> Unit
+                                }
+                                OutlinedTextField(auxiliary, { value ->
+                                    if (drafts.putSeriesValue(trainingId, auxiliaryKey, value)) auxiliary = value
+                                }, enabled = editable, label = {
+                                    Text(stringResource(R.string.series_draft))
+                                })
+                            }
+                            if (method == InputMethod.Keyboard || method == InputMethod.Cells) {
+                                TextButton(enabled = editable && undo != null, onClick = {
+                                    undo?.let { action -> changeHistory { dao.undoLast(seriesId, action.operationId) } }
+                                }) { Text(stringResource(R.string.score_undo)) }
+                                TextButton(enabled = editable && results.any { it.id == selectedId }, onClick = {
+                                    val index = results.indexOfFirst { it.id == selectedId }
+                                    val selected = results.getOrNull(index)
+                                    if (selected != null) {
+                                        val neighbor = results.getOrNull(index + 1) ?: results.getOrNull(index - 1)
+                                        changeHistory {
+                                            dao.deleteResult(seriesId, selected.id)
+                                            neighbor?.id
+                                        }
+                                    }
+                                }) { Text(stringResource(R.string.score_delete)) }
+                                if (historyFailed) {
+                                    Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
+                                }
+                            }
+                            if (padFailed) {
+                                Text(stringResource(R.string.pad_write_failed), color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = { padRetry++ }) { Text(stringResource(R.string.scores_retry)) }
+                            }
+                            if (submitFailed) {
+                                Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
+                                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.scores_retry)) }
+                            }
+                            if (method != InputMethod.Cells && method != InputMethod.Keyboard && results.isNotEmpty()) {
+                                Text(stringResource(R.string.scores_saved, results.size), style = MaterialTheme.typography.labelLarge)
+                                Text(results.joinToString(" · ") { it.value.replace('.', ',') })
                             }
                         }
-                    }) { Text(stringResource(R.string.score_delete)) }
-                    if (historyFailed) {
-                        Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                if (padFailed) {
-                    Text(stringResource(R.string.pad_write_failed), color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { padRetry++ }) { Text(stringResource(R.string.scores_retry)) }
-                }
-                if (submitFailed) {
-                    Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = { retry++ }) { Text(stringResource(R.string.scores_retry)) }
-                }
-                if (method != InputMethod.Cells && method != InputMethod.Keyboard && results.isNotEmpty()) {
-                    Text(stringResource(R.string.scores_saved, results.size), style = MaterialTheme.typography.labelLarge)
-                    Text(results.joinToString(" · ") { it.value.replace('.', ',') })
-                }
             }
-        },
-        confirmButton = {
-            TextButton(enabled = canClose, onClick = onClose) { Text(stringResource(R.string.back_to_training)) }
-        },
-    )
+        }
+    }
 }

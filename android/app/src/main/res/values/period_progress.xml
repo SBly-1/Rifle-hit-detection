@@ -12,4 +12,8 @@
     <string name="progress_no_trainings">За этот период нет завершённых тренировок.</string>
     <string name="progress_no_scores">За этот период у выбранного упражнения нет оценок.</string>
     <string name="progress_score">Оценка %1$s</string>
+    <string name="progress_training_total">Завершено тренировок</string>
+    <string name="progress_active_days">Дней с тренировками</string>
+    <string name="progress_daily">Занятия по дням</string>
+    <string name="progress_day_count">%1$s, занятий: %2$d</string>
 </resources>

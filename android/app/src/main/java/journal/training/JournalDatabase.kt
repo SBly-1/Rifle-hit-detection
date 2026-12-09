@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -64,6 +65,8 @@ abstract class JournalDao : ImportQueries() {
     abstract fun observePeriodScores(firstDay: String, endExclusive: String, exercise: String): Flow<List<PeriodScore>>
 
     @Insert abstract suspend fun insertTraining(row: TrainingRow)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    protected abstract suspend fun insertTrainingIfMissing(row: TrainingRow)
     @Update abstract suspend fun updateTraining(row: TrainingRow)
 
     @Query("DELETE FROM trainings WHERE id = :id")
@@ -80,6 +83,15 @@ abstract class JournalDao : ImportQueries() {
     protected abstract suspend fun nextPosition(trainingId: String): Int
 
     @Insert protected abstract suspend fun insertSeries(row: SeriesRow)
+
+    @Query("SELECT id FROM series WHERE trainingId = :trainingId ORDER BY position LIMIT 1")
+    protected abstract suspend fun firstSeriesId(trainingId: String): String?
+
+    @Transaction
+    open suspend fun startFirstSeries(training: TrainingRow): String {
+        insertTrainingIfMissing(training)
+        return firstSeriesId(training.id) ?: addSeries(training.id, null)
+    }
 
     @Transaction
     open suspend fun addSeries(trainingId: String, name: String?): String {

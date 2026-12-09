@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -11,6 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.room.Embedded
 import androidx.room.Relation
@@ -45,20 +48,30 @@ private fun BigDecimal.displayValue(): String = stripTrailingZeros().toPlainStri
 @Composable
 internal fun TrainingSummary(series: List<SeriesWithScores>, completed: Boolean) {
     val totals = remember(series) { trainingTotals(series) }
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = MaterialTheme.shapes.large,
+        color = if (completed) colors.primaryContainer else colors.surfaceContainerLow,
+        contentColor = if (completed) colors.onPrimaryContainer else colors.onSurface,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(if (completed) R.string.training_summary else R.string.draft_summary),
-                style = MaterialTheme.typography.titleLarge)
-            Text(stringResource(R.string.summary_counts, series.size, series.count { it.photo != null }, totals.count))
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(if (completed) R.string.training_summary else R.string.draft_summary),
+                modifier = Modifier.semantics { heading() }, style = type.titleLarge,
+            )
+            HorizontalDivider(color = colors.outlineVariant)
+            if (totals.average != null) {
+                Text(
+                    stringResource(R.string.summary_values, totals.sum.displayValue(), totals.average.displayValue()),
+                    style = type.headlineSmall,
+                )
+            }
+            Text(stringResource(R.string.summary_counts, series.size, series.count { it.photo != null }, totals.count),
+                style = type.bodyMedium)
             if (totals.average == null) {
-                Text(stringResource(R.string.summary_no_scores))
-            } else {
-                Text(stringResource(R.string.summary_values, totals.sum.displayValue(), totals.average.displayValue()),
-                    style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.summary_no_scores), style = type.bodyMedium)
             }
         }
     }

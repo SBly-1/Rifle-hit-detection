@@ -1,8 +1,23 @@
 package journal.training
 
+import android.content.res.Configuration
+import android.graphics.Rect
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -77,6 +92,49 @@ class HistoryFilterUiTest {
         }
     }
 
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun compactCalendarShowsSaturdayAt320DpAndChangesMonth() {
+        val locale = java.util.Locale.US // Saturday is the seventh column in this locale.
+        val labels = DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale)
+        val first = LocalDate.of(2024, 8, 1)
+        lateinit var calendar: DatePickerState
+        val config = Configuration(context.resources.configuration).apply { setLocale(locale) }
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity -> activity.setContent {
+                val density = Density(LocalDensity.current.density, fontScale = 2f)
+                CompositionLocalProvider(LocalDensity provides density, LocalConfiguration provides config) {
+                    MaterialTheme { Box(Modifier.width(320.dp)) {
+                        calendar = rememberDatePickerState(initialSelectedDateMillis = first.toPickerMillis())
+                        CompactHistoryCalendar(calendar)
+                    } }
+                }
+            } }
+            val saturday = first.withDayOfMonth(31)
+            waitFor("семь полных колонок") {
+                val rects = (25..31).map { day ->
+                    val node = byLabel(first.withDayOfMonth(day).format(labels)) ?: return@waitFor false
+                    Rect().also { node.getBoundsInScreen(it) }
+                }
+                rects.all { it.width() > 0 && kotlin.math.abs(it.width() - rects.first().width()) <= 2 } &&
+                    rects.zipWithNext().all { (left, right) -> left.top == right.top && left.right <= right.left }
+            }
+            click(saturday.format(labels))
+            waitFor("выбрана суббота 31 августа") { dayIsChecked(byLabel(saturday.format(labels))) }
+            scenario.onActivity { assertEquals(saturday.toPickerMillis(), calendar.selectedDateMillis) }
+            click(context.getString(R.string.compact_calendar_next))
+            val nextSaturday = saturday.plusWeeks(1).format(labels)
+            click(nextSaturday)
+            waitFor(nextSaturday) { dayIsChecked(byLabel(nextSaturday)) }
+            click(context.getString(R.string.compact_calendar_change_year, "September 2024"))
+            setText("2000")
+            click(context.getString(android.R.string.ok))
+            val historicDay = LocalDate.of(2000, 9, 30).format(labels)
+            click(historicDay)
+            waitFor(historicDay) { dayIsChecked(byLabel(historicDay)) }
+            scenario.onActivity { assertEquals(LocalDate.of(2000, 9, 30).toPickerMillis(), calendar.selectedDateMillis) }
+        }
+    }
+
     private fun selectDay(day: LocalDate) {
         val locale = context.resources.configuration.locales[0]
         val label = day.format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale))
@@ -86,8 +144,13 @@ class HistoryFilterUiTest {
         }
         waitFor(label) { performClick(dateNode()) }
         // The confirmation button is enabled for the previously selected date as well.
-        waitFor("выбор $label") { dateNode()?.isChecked == true }
+        waitFor("выбор $label") { dayIsChecked(dateNode()) }
     }
+
+    // Compose can expose the spoken date on a child and the radio-button state on its parent.
+    private fun dayIsChecked(label: AccessibilityNodeInfo?): Boolean =
+        generateSequence(label) { it.parent }.firstOrNull { it.isCheckable || it.isClickable }
+            ?.let { it.isChecked || it.isSelected } == true
 
     private fun setText(text: String) {
         val args = Bundle().apply {

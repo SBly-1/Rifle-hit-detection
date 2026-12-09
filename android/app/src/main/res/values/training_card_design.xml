@@ -1,0 +1,4 @@
+<resources>
+    <string name="start_first_series">Начать первую серию</string>
+    <string name="series_actions_for">Действия с серией: %1$s</string>
+</resources>

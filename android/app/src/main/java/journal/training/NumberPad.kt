@@ -1,7 +1,7 @@
 package journal.training
 
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,9 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -77,26 +78,22 @@ internal fun SelectedCheck() {
 }
 
 @Composable
-internal fun NumberPad(
-    results: List<ResultRow>,
-    selectedId: String?,
-    onSelect: (String?) -> Unit,
-    onValue: (Int) -> Unit,
-) {
-    ResultCells(results, selectedId, onSelect)
+internal fun NumberPad(onValue: (Int) -> Unit) {
     val textSize = MaterialTheme.typography.titleMedium.fontSize
     val minKeyWidth = with(LocalDensity.current) { (textSize.toDp() * 1.8f + 4.dp).coerceAtLeast(48.dp) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns = ((maxWidth + 4.dp) / (minKeyWidth + 4.dp)).toInt().coerceIn(1, 4)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
             for (scores in (0..10).chunked(columns)) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (score in scores) {
                         val label = stringResource(R.string.pad_enter_value, score)
                         Button(
                             onClick = { onValue(score) },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp)
                                 .semantics { contentDescription = label },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                contentColor = MaterialTheme.colorScheme.onSurface),
                             shape = MaterialTheme.shapes.medium,
                             contentPadding = PaddingValues(horizontal = 2.dp),
                         ) {

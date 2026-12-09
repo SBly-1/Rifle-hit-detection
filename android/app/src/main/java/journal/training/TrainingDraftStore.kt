@@ -21,11 +21,18 @@ internal class TrainingDraftStore(context: Context) {
 
     fun backupValues(): Map<String, *> = buffers.all
 
-    fun putCard(row: TrainingRow): Boolean {
+    fun putCard(row: TrainingRow, startFirstSeries: Boolean = false): Boolean {
         val fields = JSONObject().put("title", row.title).put("date", row.date)
             .put("time", row.time).put("note", row.note)
+        if (startFirstSeries) fields.put("startFirstSeries", true)
         return buffers.edit().putString("card/${row.id}", fields.toString()).persist()
     }
+
+    fun firstSeriesRequested(id: String): Boolean =
+        buffers.getString("card/$id", null)?.let { JSONObject(it).optBoolean("startFirstSeries") } == true
+
+    fun openFirstSeries(trainingId: String, seriesId: String): Boolean =
+        buffers.edit().remove("card/$trainingId").putString("series/$trainingId/active", seriesId).persist()
 
     fun cards(): List<TrainingRow> = buffers.all.keys.filter { it.startsWith("card/") }
         .mapNotNull { card(it.removePrefix("card/")) }

@@ -44,7 +44,10 @@ class JournalAccessibilityTest {
         val cell = ResultRow("existing", "s", 0, "4.5")
         withScreen({
             var active by remember { mutableStateOf<String?>(cell.id) }
-            Column(Modifier.width(208.dp)) { NumberPad(listOf(cell), active, { active = it }, chosen::set) }
+            Column(Modifier.width(208.dp)) {
+                ResultCells(listOf(cell), active) { active = it }
+                NumberPad(chosen::set)
+            }
         }) {
             val existing = context.getString(R.string.pad_cell_value, 1, "4,5")
             assertSelected(existing)
@@ -152,10 +155,47 @@ class JournalAccessibilityTest {
                 val row = runBlocking { dao.observeTrainings().first() }.single()
                 assertEquals(title, row.title)
                 assertFalse(row.completed)
+                assertTrue(runBlocking { dao.observeSeries(row.id).first() }.isEmpty())
             }
         } finally {
             val drafts = TrainingDraftStore(context)
             drafts.cards().filter { it.title == title }.forEach { drafts.finishDeletion(it.id) }
+            db.close()
+        }
+    }
+
+    @Test fun startFirstSeriesRollsBackOnFailureAndOpensEditorOnRetry() {
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val drafts = TrainingDraftStore(context)
+        val id = UUID.randomUUID().toString()
+        val row = TrainingRow(id, java.time.LocalDate.now().toString(), "Баланс ${id.take(8)}")
+        try {
+            check(drafts.putCard(row))
+            val dao = db.journalDao()
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("CREATE TRIGGER reject_series BEFORE INSERT ON series BEGIN SELECT RAISE(ABORT, 'test'); END")
+            withScreen({ TrainingJournal(dao) }, fontScale = 1f) {
+                click(row.title, scroll = true)
+                val start = context.getString(R.string.start_first_series)
+                click(start, scroll = true)
+                awaitNode(context.getString(R.string.save_failed))
+                assertTrue(runBlocking { dao.observeTrainings().first() }.isEmpty())
+                assertTrue(drafts.firstSeriesRequested(id))
+                sql.execSQL("DROP TRIGGER reject_series")
+                click(start, scroll = true)
+                awaitNode(context.getString(R.string.back_to_training))
+                val seriesId = runBlocking {
+                    // Repeating the operation after commit must reopen the same series.
+                    val repeated = dao.startFirstSeries(row)
+                    assertEquals(row, dao.observeTrainings().first().single())
+                    assertEquals(repeated, dao.observeSeries(id).first().single().id)
+                    repeated
+                }
+                assertEquals(seriesId, drafts.seriesValue(id, "active"))
+                assertNull(drafts.card(id))
+            }
+        } finally {
+            drafts.finishDeletion(id)
             db.close()
         }
     }

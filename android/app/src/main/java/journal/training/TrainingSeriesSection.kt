@@ -2,15 +2,21 @@ package journal.training
 
 import android.database.sqlite.SQLiteException
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -22,9 +28,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -58,9 +69,18 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String, completed: Boolea
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             series?.let { TrainingSummary(it, completed) }
-            Text(stringResource(R.string.series_heading), style = MaterialTheme.typography.titleLarge)
+            FlowRow(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(stringResource(R.string.series_heading), Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall)
+                TextButton(enabled = !pending, onClick = { save { dao.addSeries(trainingId, null) } }) {
+                    Text(stringResource(R.string.add_series))
+                }
+            }
             series.orEmpty().forEachIndexed { index, item ->
                 val row = item.series
                 key(row.id) {
@@ -100,10 +120,6 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String, completed: Boolea
             if (writeError) {
                 Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
             }
-            OutlinedButton(
-                enabled = !pending,
-                onClick = { save { dao.addSeries(trainingId, null) } },
-            ) { Text(stringResource(R.string.add_series)) }
         }
     }
 }
@@ -124,25 +140,45 @@ private fun SeriesCard(
 ) {
     var removing by rememberSaveable { mutableStateOf(false) }
 
-    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.series_count, count), style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = onContinue, enabled = enabled) { Text(stringResource(R.string.series_continue)) }
+    var actionsOpen by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        HorizontalDivider(color = colors.outlineVariant)
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+                Text(stringResource(R.string.series_count, count), style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant)
+            }
+            Box {
+                val actionsLabel = stringResource(R.string.series_actions_for, label)
+                IconButton(enabled = enabled, onClick = { actionsOpen = true },
+                    modifier = Modifier.semantics { contentDescription = actionsLabel }) {
+                    Text("⋯", Modifier.clearAndSetSemantics { }, style = MaterialTheme.typography.titleLarge)
+                }
+                DropdownMenu(expanded = actionsOpen, onDismissRequest = { actionsOpen = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.series_rename)) }, onClick = {
+                        actionsOpen = false
+                        onEditName(name)
+                    })
+                    DropdownMenuItem(text = { Text(stringResource(R.string.series_remove), color = colors.error) }, onClick = {
+                        actionsOpen = false
+                        removing = true
+                    })
+                }
+            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onContinue, enabled = enabled, shape = MaterialTheme.shapes.medium,
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                Text(stringResource(R.string.series_continue))
+            }
             photo?.let { attachment ->
                 val context = LocalContext.current
                 val file = remember(context, attachment) { SeriesPhotos(context.filesDir).file(attachment) }
                 var open by rememberSaveable(attachment.id) { mutableStateOf(false) }
                 TextButton(onClick = { open = true }) { Text(stringResource(R.string.photo_open)) }
                 if (open) MarkEditorDialog(dao, attachment.seriesId, file) { open = false }
-            }
-            Row {
-                TextButton(enabled = enabled, onClick = {
-                    onEditName(name)
-                }) { Text(stringResource(R.string.series_rename)) }
-                TextButton(enabled = enabled, onClick = { removing = true }) {
-                    Text(stringResource(R.string.series_remove))
-                }
             }
         }
     }
