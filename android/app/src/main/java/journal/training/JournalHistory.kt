@@ -50,19 +50,22 @@ private val historyDate = DateTimeFormatter.ofPattern("dd.MM.uuuu")
 internal fun HistoryList(
     entries: List<HistoryEntry>,
     modifier: Modifier,
+    filter: HistoryFilter,
+    onFilterChange: (HistoryFilter) -> Unit,
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
-    val days = remember(entries) { historyByDate(entries) }
+    val days = remember(entries, filter) { historyByDate(entries.filter { filter.matches(it.training) }) }
     LazyColumn(
         modifier = modifier,
         contentPadding = PaddingValues(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge) }
+        item { HistoryControls(filter, onFilterChange) }
         item { Button(onClick = onAdd) { Text(stringResource(R.string.add_training)) } }
-        if (entries.isEmpty()) {
-            item { Text(stringResource(R.string.empty_journal), style = MaterialTheme.typography.bodyLarge) }
+        if (days.isEmpty()) {
+            item { Text(stringResource(if (filter.active) R.string.history_no_matches else R.string.empty_journal), style = MaterialTheme.typography.bodyLarge) }
         }
         for ((date, dayEntries) in days) {
             item(key = "day/$date", contentType = "day") {

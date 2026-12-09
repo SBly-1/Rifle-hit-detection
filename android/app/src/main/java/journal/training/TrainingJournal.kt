@@ -61,7 +61,9 @@ internal fun TrainingJournal(dao: JournalDao) {
 
 @Composable
 private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshRequests: () -> Unit) {
-    var newId by remember { mutableStateOf<String?>(null) }
+    var newId by rememberSaveable { mutableStateOf<String?>(null) }
+    var newDate by rememberSaveable { mutableStateOf<String?>(null) }
+    var filter by rememberSaveable(stateSaver = HistoryFilter.saver) { mutableStateOf(HistoryFilter()) }
     val history by remember(dao) { dao.observeHistory() }.collectAsState(initial = null)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -74,7 +76,13 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
             id == null -> HistoryList(
                 entries = remember(rows) { mergeJournalHistory(rows, drafts.cards()) },
                 modifier = content,
-                onAdd = { newId = UUID.randomUUID().toString(); selectedId = newId },
+                filter = filter,
+                onFilterChange = { filter = it },
+                onAdd = {
+                    newDate = filter.newTrainingDate(LocalDate.now()).toString()
+                    newId = UUID.randomUUID().toString()
+                    selectedId = newId
+                },
                 onOpen = { selectedId = it },
             )
             id != newId && rows.none { it.training.id == id } && drafts.card(id) == null -> {
@@ -82,6 +90,7 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
             }
             else -> TrainingForm(
                 id = id,
+                initialDate = newDate.takeIf { id == newId },
                 original = rows.find { it.training.id == id }?.training,
                 drafts = drafts,
                 dao = dao,
@@ -96,6 +105,7 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
 @Composable
 private fun TrainingForm(
     id: String,
+    initialDate: String?,
     original: TrainingRow?,
     drafts: TrainingDraftStore,
     dao: JournalDao,
@@ -107,7 +117,7 @@ private fun TrainingForm(
     val scope = rememberCoroutineScope()
     val initial = remember(id) { if (original?.completed == true) original else drafts.card(id) ?: original }
     var card by rememberSaveable(id, stateSaver = editingCardSaver) {
-        mutableStateOf(initial ?: TrainingRow(id = id, date = LocalDate.now().toString(), title = ""))
+        mutableStateOf(initial ?: TrainingRow(id = id, date = initialDate ?: LocalDate.now().toString(), title = ""))
     }
     var saving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
