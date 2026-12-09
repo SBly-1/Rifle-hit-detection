@@ -1,7 +1,6 @@
 package journal.training
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -62,14 +61,4 @@ internal class SeriesPhotos(filesDir: File) {
     }
 }
 
-internal fun sampledPhoto(file: File, maxEdge: Int): Bitmap? {
-    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, options)
-    if (options.outWidth < 1 || options.outHeight < 1) return null
-    val dimension = maxOf(options.outWidth, options.outHeight)
-    var sample = 1
-    while (dimension / sample > maxEdge) sample *= 2
-    options.inSampleSize = sample
-    options.inJustDecodeBounds = false
-    return BitmapFactory.decodeFile(file.path, options)
-}
+internal fun sampledPhoto(file: File, maxEdge: Int): Bitmap? = readPhotoOrNull(file, maxEdge)?.bitmap
