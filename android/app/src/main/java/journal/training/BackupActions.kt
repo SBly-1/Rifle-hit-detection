@@ -37,8 +37,8 @@ internal class BackupExportModel(app: Application) : AndroidViewModel(app) {
                 status.value = R.string.backup_written
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                status.value = R.string.backup_failed
+            } catch (failure: Exception) {
+                status.value = storageErrorMessage(failure, R.string.backup_failed)
             }
         }
     }

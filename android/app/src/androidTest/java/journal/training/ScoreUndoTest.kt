@@ -6,7 +6,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,20 +19,8 @@ class ScoreUndoTest {
         val context = instrumentation.targetContext
         val name = "migration-${UUID.randomUUID()}.db"
         try {
-            val json = instrumentation.context.assets.open("journal.training.JournalDatabase/1.json")
-                .bufferedReader().use { JSONObject(it.readText()).getJSONObject("database") }
             context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { old ->
-                val entities = json.getJSONArray("entities")
-                for (i in 0 until entities.length()) {
-                    val table = entities.getJSONObject(i)
-                    fun ddl(sql: String) = old.execSQL(sql.replace("\${TABLE_NAME}", table.getString("tableName")))
-                    ddl(table.getString("createSql"))
-                    table.optJSONArray("indices")?.let { indices ->
-                        for (n in 0 until indices.length()) ddl(indices.getJSONObject(n).getString("createSql"))
-                    }
-                }
-                val setup = json.getJSONArray("setupQueries")
-                for (i in 0 until setup.length()) old.execSQL(setup.getString(i))
+                createHistoricalSchema(old, 1)
                 old.execSQL("INSERT INTO trainings(id,date,title,completed) VALUES('t','2026-12-09','Журнал',1)")
                 old.execSQL("INSERT INTO series(id,trainingId,position) VALUES('s','t',0)")
                 old.execSQL("INSERT INTO results(id,seriesId,position,value) VALUES('r','s',0,'0')")

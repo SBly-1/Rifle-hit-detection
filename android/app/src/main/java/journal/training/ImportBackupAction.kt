@@ -29,7 +29,7 @@ internal sealed interface ImportState {
     data object Idle : ImportState
     data object Reading : ImportState
     data object Writing : ImportState
-    data object Failed : ImportState
+    data class Failed(val message: Int) : ImportState
     data class Preview(val total: Int, val conflicts: Set<String>) : ImportState
     data class Done(val result: ImportResult) : ImportState
 }
@@ -53,8 +53,8 @@ internal class BackupImportModel(app: Application) : AndroidViewModel(app) {
                 state.value = ImportState.Preview(checked.data.trainingIds.size, importer.conflicts(checked))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                closeArchive(); state.value = ImportState.Failed
+            } catch (failure: Exception) {
+                closeArchive(); state.value = ImportState.Failed(storageErrorMessage(failure, R.string.import_failed))
             }
         }
     }
@@ -68,8 +68,8 @@ internal class BackupImportModel(app: Application) : AndroidViewModel(app) {
                 state.value = ImportState.Done(importer.restore(source, policy, preview.conflicts))
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                state.value = ImportState.Failed
+            } catch (failure: Exception) {
+                state.value = ImportState.Failed(storageErrorMessage(failure, R.string.import_failed))
             } finally { closeArchive() }
         }
     }
@@ -105,7 +105,7 @@ internal fun ImportBackupAction() {
                     }
                 }
             }, dismissButton = { TextButton(onClick = model::dismiss) { Text(stringResource(android.R.string.cancel)) } })
-        ImportState.Failed -> Text(stringResource(R.string.import_failed))
+        is ImportState.Failed -> Text(stringResource(current.message))
         is ImportState.Done -> Text(stringResource(R.string.import_done, current.result.added, current.result.replaced, current.result.skipped))
     }
 }

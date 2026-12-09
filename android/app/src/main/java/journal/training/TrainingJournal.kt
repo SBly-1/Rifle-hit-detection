@@ -151,31 +151,31 @@ private fun TrainingForm(
         mutableStateOf(initial ?: TrainingRow(id = id, date = initialDate ?: LocalDate.now().toString(), title = ""))
     }
     var saving by remember { mutableStateOf(false) }
-    var saveFailed by remember { mutableStateOf(false) }
+    var saveError by remember { mutableStateOf<Int?>(null) }
 
     fun edit(updated: TrainingRow) {
         if (original?.completed == true || drafts.putCard(updated)) {
             card = updated
-            saveFailed = false
+            saveError = null
         } else {
-            saveFailed = true
+            saveError = R.string.save_failed
         }
     }
 
     fun save(completed: Boolean) {
         if (saving || card.title.isBlank()) return
         saving = true
-        saveFailed = false
+        saveError = null
         val row = card.copy(title = card.title.trim(), note = card.note?.trim()?.ifEmpty { null }, completed = completed)
         scope.launch {
             try {
                 if (original == null) dao.insertTraining(row) else dao.updateTraining(row)
                 val cleared = drafts.clearCard(id) && (!row.completed || drafts.putSeriesValue(id, "active", null))
-                if (cleared) onClose() else saveFailed = true
+                if (cleared) onClose() else saveError = R.string.save_failed
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                saveFailed = true
+            } catch (failure: Exception) {
+                saveError = storageErrorMessage(failure, R.string.save_failed)
             } finally {
                 saving = false
             }
@@ -217,8 +217,8 @@ private fun TrainingForm(
             card.note.orEmpty(), { edit(card.copy(note = it)) }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.training_note)) }, minLines = 2,
         )
-        if (saveFailed) {
-            Text(stringResource(R.string.save_failed), color = MaterialTheme.colorScheme.error)
+        saveError?.let {
+            Text(stringResource(it), color = MaterialTheme.colorScheme.error)
         }
         Button(enabled = card.title.isNotBlank() && !saving, onClick = { save(original?.completed == true) }) {
             Text(stringResource(R.string.save_training))

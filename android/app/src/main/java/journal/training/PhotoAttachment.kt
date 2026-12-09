@@ -18,6 +18,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -25,11 +26,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.FileProvider
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 class SeriesCameraProvider : FileProvider()
+
+private data class PendingPhoto(val uri: String, val cameraFileName: String?, val previousId: String?) {
+    companion object {
+        val saver = listSaver<PendingPhoto?, String>(
+            save = { photo -> photo?.let { listOf(it.uri, it.cameraFileName.orEmpty(), it.previousId.orEmpty()) }.orEmpty() },
+            restore = { parts -> parts.takeIf { it.size == 3 }?.let {
+                PendingPhoto(it[0], it[1].ifEmpty { null }, it[2].ifEmpty { null })
+            } },
+        )
+    }
+}
 
 @Composable
 internal fun PhotoAttachment(dao: JournalDao, seriesId: String) {
@@ -42,23 +53,34 @@ internal fun PhotoAttachment(dao: JournalDao, seriesId: String) {
     var expectedId by rememberSaveable(seriesId) { mutableStateOf<String?>(null) }
     var picking by rememberSaveable(seriesId) { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<Int?>(null) }
+    var error by rememberSaveable(seriesId) { mutableStateOf<Int?>(null) }
+    var pending by rememberSaveable(seriesId, stateSaver = PendingPhoto.saver) { mutableStateOf<PendingPhoto?>(null) }
     val cameraDir = File(context.cacheDir, "series-camera")
 
-    fun importPhoto(cameraFile: File?, oldId: String?, source: () -> InputStream) {
+    fun discardPending() {
+        pending?.cameraFileName?.let { File(cameraDir, it).delete() }
+        pending = null
+    }
+
+    fun importPhoto(photo: PendingPhoto) {
+        if (importing) return
+        pending = photo
         importing = true
         error = null
         scope.launch {
             try {
-                if (!photos.attach(dao, seriesId, oldId, source)) {
-                    error = if (oldId == null) R.string.photo_sheet_used else R.string.photo_replacement_stale
+                val attached = photos.attach(dao, seriesId, photo.previousId) {
+                    context.contentResolver.openInputStream(Uri.parse(photo.uri)) ?: throw IOException("Photo unavailable")
                 }
+                if (!attached) {
+                    error = if (photo.previousId == null) R.string.photo_sheet_used else R.string.photo_replacement_stale
+                }
+                discardPending()
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: Exception) {
-                error = R.string.photo_import_failed
+            } catch (failure: Exception) {
+                error = storageErrorMessage(failure, R.string.photo_import_failed)
             } finally {
-                cameraFile?.delete()
                 importing = false
             }
         }
@@ -68,8 +90,9 @@ internal fun PhotoAttachment(dao: JournalDao, seriesId: String) {
         val oldId = expectedId
         expectedId = null
         picking = false
-        if (uri != null) importPhoto(null, oldId) {
-            context.contentResolver.openInputStream(uri) ?: throw IOException("Photo unavailable")
+        if (uri != null) {
+            discardPending()
+            importPhoto(PendingPhoto(uri.toString(), null, oldId))
         }
     }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
@@ -78,7 +101,10 @@ internal fun PhotoAttachment(dao: JournalDao, seriesId: String) {
         expectedId = null
         cameraName = null
         if (file != null) {
-            if (success) importPhoto(file, oldId) { file.inputStream() } else file.delete()
+            if (success) {
+                discardPending()
+                importPhoto(PendingPhoto(Uri.fromFile(file).toString(), file.name, oldId))
+            } else file.delete()
         }
     }
 
@@ -104,11 +130,11 @@ internal fun PhotoAttachment(dao: JournalDao, seriesId: String) {
             cameraName = output.name
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.camera", output)
             camera.launch(uri)
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
             cameraName?.let { File(cameraDir, it).delete() }
             cameraName = null
             expectedId = null
-            error = R.string.photo_import_failed
+            error = storageErrorMessage(failure, R.string.photo_import_failed)
         }
     }
 
@@ -143,6 +169,12 @@ internal fun PhotoAttachment(dao: JournalDao, seriesId: String) {
                 TextButton(onClick = { confirmFor = null }) { Text(stringResource(R.string.series_cancel)) }
             },
         )
+    }
+    pending?.let { photo ->
+        if (enabled) {
+            OutlinedButton(onClick = { importPhoto(photo) }) { Text(stringResource(R.string.photo_retry_save)) }
+            TextButton(onClick = { discardPending(); error = null }) { Text(stringResource(R.string.series_cancel)) }
+        }
     }
     if (importing) CircularProgressIndicator()
     error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }

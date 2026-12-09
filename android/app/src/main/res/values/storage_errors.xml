@@ -1,0 +1,4 @@
+<resources>
+    <string name="storage_full">На устройстве закончилось место. Освободите место и повторите сохранение.</string>
+    <string name="photo_retry_save">Повторить сохранение фото</string>
+</resources>
