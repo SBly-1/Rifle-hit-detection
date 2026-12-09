@@ -29,10 +29,10 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun TrainingSeriesSection(dao: JournalDao, trainingId: String) {
+fun TrainingSeriesSection(dao: JournalDao, trainingId: String, completed: Boolean) {
     key(trainingId) {
-        val series by remember(dao, trainingId) { dao.observeSeries(trainingId) }
-            .collectAsState(initial = emptyList())
+        val series by remember(dao, trainingId) { dao.observeSeriesWithScores(trainingId) }
+            .collectAsState(initial = null)
         val context = LocalContext.current
         val drafts = remember(context) { TrainingDraftStore(context) }
         var activeSeries by remember { mutableStateOf(drafts.seriesValue(trainingId, "active")) }
@@ -59,11 +59,11 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String) {
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            series?.let { TrainingSummary(it, completed) }
             Text(stringResource(R.string.series_heading), style = MaterialTheme.typography.titleLarge)
-            series.forEachIndexed { index, row ->
+            series.orEmpty().forEachIndexed { index, item ->
+                val row = item.series
                 key(row.id) {
-                    val count by remember(dao, row.id) { dao.observeResultCount(row.id) }
-                        .collectAsState(initial = 0)
                     val number = stringResource(R.string.series_number, index + 1)
                     val label = row.name?.takeIf { it.isNotBlank() }?.let { "$number · $it" } ?: number
                     val renameKey = "${row.id}/rename"
@@ -76,7 +76,9 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String) {
                         name = row.name.orEmpty(),
                         proposedName = proposedName,
                         onEditName = ::editName,
-                        count = count,
+                        count = item.scores.size,
+                        photo = item.photo,
+                        dao = dao,
                         onContinue = { activate(row.id) },
                         enabled = !pending,
                         onRename = { name ->
@@ -113,6 +115,8 @@ private fun SeriesCard(
     proposedName: String?,
     onEditName: (String?) -> Unit,
     count: Int,
+    photo: AttachmentRow?,
+    dao: JournalDao,
     enabled: Boolean,
     onContinue: () -> Unit,
     onRename: (String?) -> Unit,
@@ -125,6 +129,13 @@ private fun SeriesCard(
             Text(label, style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.series_count, count), style = MaterialTheme.typography.bodyMedium)
             TextButton(onClick = onContinue, enabled = enabled) { Text(stringResource(R.string.series_continue)) }
+            photo?.let { attachment ->
+                val context = LocalContext.current
+                val file = remember(context, attachment) { SeriesPhotos(context.filesDir).file(attachment) }
+                var open by rememberSaveable(attachment.id) { mutableStateOf(false) }
+                TextButton(onClick = { open = true }) { Text(stringResource(R.string.photo_open)) }
+                if (open) MarkEditorDialog(dao, attachment.seriesId, file) { open = false }
+            }
             Row {
                 TextButton(enabled = enabled, onClick = {
                     onEditName(name)

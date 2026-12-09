@@ -60,6 +60,10 @@ abstract class JournalDao : MarkEdits() {
     @Query("SELECT * FROM series WHERE trainingId = :trainingId ORDER BY position")
     abstract fun observeSeries(trainingId: String): Flow<List<SeriesRow>>
 
+    @Transaction
+    @Query("SELECT * FROM series WHERE trainingId = :trainingId ORDER BY position")
+    abstract fun observeSeriesWithScores(trainingId: String): Flow<List<SeriesWithScores>>
+
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM series WHERE trainingId = :trainingId")
     protected abstract suspend fun nextPosition(trainingId: String): Int
 

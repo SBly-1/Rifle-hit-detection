@@ -197,7 +197,11 @@ private fun TrainingForm(
                 Text(stringResource(R.string.finish_training))
             }
         }
-        if (original != null) TrainingSeriesSection(dao, id)
+        if (original != null) {
+            TrainingSeriesSection(dao, id, original.completed)
+        } else if (card.title.isNotBlank()) {
+            TrainingSummary(emptyList(), completed = false)
+        }
         TrainingDeletionAction(
             drafts = drafts,
             training = original ?: card.takeIf { drafts.card(id) != null },
