@@ -209,7 +209,38 @@ private fun SeriesDraftDialog(
     var submission by remember(seriesId) { mutableStateOf(drafts.pendingScores(trainingId, seriesId)) }
     var retry by remember { mutableStateOf(0) }
     var submitFailed by remember { mutableStateOf(false) }
-    val editable = submission == null
+    var selectedId by rememberSaveable(seriesId) { mutableStateOf<String?>(null) }
+    val padQueue = remember(trainingId, seriesId) { PadQueue(drafts, trainingId, seriesId) }
+    var padFailed by remember { mutableStateOf(false) }
+    var padRetry by remember { mutableStateOf(0) }
+    val nextTap = padQueue.taps.firstOrNull()
+    val editable = submission == null && nextTap == null
+
+    LaunchedEffect(nextTap, padRetry) {
+        val tap = nextTap ?: return@LaunchedEffect
+        padFailed = false
+        try {
+            if (tap.cell == null) {
+                dao.appendSubmission(seriesId, listOf(tap.score), tap.id)
+            } else {
+                check(dao.replaceResult(seriesId, tap.cell, tap.score) == 1)
+            }
+            padFailed = !padQueue.acknowledge(tap)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            padFailed = true
+        }
+    }
+
+    fun enterScore(score: Int) {
+        if (submission != null || padFailed) return
+        val target = selectedId
+        if (padQueue.enqueue(target, score)) {
+            val current = results.indexOfFirst { it.id == target }
+            selectedId = if (current >= 0) results.getOrNull(current + 1)?.id else null
+        }
+    }
 
     fun editText(value: String) {
         if (submission == null && drafts.putSeriesValue(trainingId, "$seriesId/input", value)) text = value
@@ -232,7 +263,7 @@ private fun SeriesDraftDialog(
     }
 
     AlertDialog(
-        onDismissRequest = onClose,
+        onDismissRequest = { if (nextTap == null) onClose() },
         title = { Text(label) },
         text = {
             Column(
@@ -259,23 +290,29 @@ private fun SeriesDraftDialog(
                             submission = drafts.beginScores(trainingId, seriesId, values)
                         }
                     }
+                } else if (method == InputMethod.Cells) {
+                    NumberPad(results, selectedId, { selectedId = it }, ::enterScore)
                 } else {
                     OutlinedTextField(text, ::editText, enabled = editable, label = {
                         Text(stringResource(R.string.series_draft))
                     })
                 }
+                if (padFailed) {
+                    Text(stringResource(R.string.pad_write_failed), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { padRetry++ }) { Text(stringResource(R.string.scores_retry)) }
+                }
                 if (submitFailed) {
                     Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = { retry++ }) { Text(stringResource(R.string.scores_retry)) }
                 }
-                if (results.isNotEmpty()) {
+                if (method != InputMethod.Cells && results.isNotEmpty()) {
                     Text(stringResource(R.string.scores_saved, results.size), style = MaterialTheme.typography.labelLarge)
                     Text(results.joinToString(" · ") { it.value.replace('.', ',') })
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onClose) { Text(stringResource(R.string.back_to_training)) }
+            TextButton(enabled = nextTap == null, onClick = onClose) { Text(stringResource(R.string.back_to_training)) }
         },
     )
 }

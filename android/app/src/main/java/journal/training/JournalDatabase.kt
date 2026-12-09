@@ -99,6 +99,9 @@ abstract class JournalDao {
 
     @Insert protected abstract suspend fun insertResults(rows: List<ResultRow>)
 
+    @Query("UPDATE results SET value = :value WHERE seriesId = :seriesId AND id = :id")
+    abstract suspend fun replaceResult(seriesId: String, id: String, value: String): Int
+
     @Insert abstract suspend fun insertResult(row: ResultRow)
     @Insert abstract suspend fun insertAttachment(row: AttachmentRow)
     @Insert abstract suspend fun insertMark(row: MarkRow)
