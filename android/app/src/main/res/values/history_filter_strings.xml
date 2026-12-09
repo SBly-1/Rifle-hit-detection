@@ -1,6 +1,8 @@
 <resources>
     <string name="history_search">Название или упражнение</string>
     <string name="history_calendar">Календарь</string>
+    <string name="history_filter_day">День %1$s</string>
+    <string name="history_filter_month">Месяц %1$s</string>
     <string name="history_reset">Сбросить фильтры</string>
     <string name="history_choose_day">Выбрать день</string>
     <string name="history_choose_month">Весь месяц</string>

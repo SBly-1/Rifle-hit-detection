@@ -45,15 +45,17 @@ class HistoryFilterUiTest {
                 waitFor(prefilled) { byLabel(prefilled) != null }
                 setText(newTitle)
                 click(context.getString(R.string.save_training))
-                waitFor(newTitle) { byLabel(newTitle) != null }
+                val dayButton = context.getString(R.string.history_filter_day, chosen.format(dateFormat))
+                fun filteredListVisible() = byLabel(dayButton) != null && byLabel(newTitle) != null &&
+                    editable()?.text?.toString() == token
+                waitFor("карточка в отфильтрованном журнале") { filteredListVisible() }
                 assertNull(byLabel(oldTitle))
                 assertEquals(chosen.toString(), runBlocking {
                     dao.observeTrainings().first().single { it.title == newTitle }.date
                 })
                 scenario.recreate()
-                waitFor("сохранённый фильтр названия") { editable()?.text?.toString()?.contains(token) == true }
-                // The date button and the day header both carry this date. Click the button.
-                click(chosen.format(dateFormat))
+                waitFor("восстановленный журнал с фильтрами") { filteredListVisible() }
+                click(dayButton)
                 click(context.getString(R.string.history_choose_month))
                 waitFor(oldTitle) { byLabel(oldTitle) != null }
                 assertNotNull(byLabel(newTitle))

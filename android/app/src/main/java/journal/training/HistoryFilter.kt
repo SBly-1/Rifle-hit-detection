@@ -70,8 +70,11 @@ internal fun HistoryControls(filter: HistoryFilter, onChange: (HistoryFilter) ->
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { calendarOpen = true }) {
-                Text(filter.day?.format(filterDayFormat) ?: filter.month?.format(filterMonthFormat)
-                    ?: stringResource(R.string.history_calendar))
+                Text(when {
+                    filter.day != null -> stringResource(R.string.history_filter_day, filter.day.format(filterDayFormat))
+                    filter.month != null -> stringResource(R.string.history_filter_month, filter.month.format(filterMonthFormat))
+                    else -> stringResource(R.string.history_calendar)
+                })
             }
             if (filter.active) TextButton(onClick = { onChange(HistoryFilter()) }) {
                 Text(stringResource(R.string.history_reset))
