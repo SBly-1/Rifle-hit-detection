@@ -4,3 +4,7 @@
 build/
 local.properties
 *.iml
+*.jks
+*.keystore
+*.p12
+upload.properties

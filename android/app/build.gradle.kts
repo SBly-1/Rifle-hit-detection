@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     id("com.google.devtools.ksp")
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Only the location of the owner's private properties file is supplied to Gradle.
+val uploadSecrets = providers.environmentVariable("JOURNAL_UPLOAD_PROPERTIES").orNull?.let { path ->
+    val secretsFile = File(path)
+    require(secretsFile.isAbsolute && secretsFile.isFile) {
+        "JOURNAL_UPLOAD_PROPERTIES must point to a readable private properties file."
+    }
+    Properties().apply { secretsFile.reader(Charsets.UTF_8).use { load(it) } }
+}
+
+fun Properties.requiredUploadValue(key: String): String =
+    requireNotNull(getProperty(key)?.takeIf { it.isNotBlank() }) { "Missing signing property: $key" }
 
 android {
     namespace = "journal.training"
@@ -13,8 +27,23 @@ android {
         minSdk = 26
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = providers.gradleProperty("journalVersionCode").get().toInt().also {
+            require(it in 1..2_100_000_000) { "journalVersionCode is outside the Google Play range." }
+        }
+        versionName = providers.gradleProperty("journalVersionName").get().also { require(it.isNotBlank()) }
+    }
+
+    if (uploadSecrets != null) {
+        val credentials = checkNotNull(uploadSecrets)
+        val upload = signingConfigs.create("playUpload") {
+            storeFile = File(credentials.requiredUploadValue("storeFile")).also {
+                require(it.isAbsolute && it.isFile) { "storeFile must point to the upload keystore." }
+            }
+            storePassword = credentials.requiredUploadValue("storePassword")
+            keyAlias = credentials.requiredUploadValue("keyAlias")
+            keyPassword = credentials.requiredUploadValue("keyPassword")
+        }
+        buildTypes.getByName("release").signingConfig = upload
     }
 
     sourceSets["androidTest"].assets.srcDir("schemas")
