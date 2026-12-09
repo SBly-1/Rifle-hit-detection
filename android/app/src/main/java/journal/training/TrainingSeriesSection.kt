@@ -22,6 +22,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -32,6 +38,12 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String) {
     key(trainingId) {
         val series by remember(dao, trainingId) { dao.observeSeries(trainingId) }
             .collectAsState(initial = emptyList())
+        val context = LocalContext.current
+        val drafts = remember(context) { TrainingDraftStore(context) }
+        var activeSeries by remember { mutableStateOf(drafts.seriesValue(trainingId, "active")) }
+        fun activate(id: String?) {
+            if (drafts.putSeriesValue(trainingId, "active", id)) activeSeries = id
+        }
         val scope = rememberCoroutineScope()
         var pending by remember { mutableStateOf(false) }
         var writeError by remember { mutableStateOf(false) }
@@ -59,16 +71,33 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String) {
                         .collectAsState(initial = 0)
                     val number = stringResource(R.string.series_number, index + 1)
                     val label = row.name?.takeIf { it.isNotBlank() }?.let { "$number · $it" } ?: number
+                    val renameKey = "${row.id}/rename"
+                    var proposedName by remember { mutableStateOf(drafts.seriesValue(trainingId, renameKey)) }
+                    fun editName(value: String?) {
+                        if (drafts.putSeriesValue(trainingId, renameKey, value)) proposedName = value
+                    }
                     SeriesCard(
                         label = label,
                         name = row.name.orEmpty(),
+                        proposedName = proposedName,
+                        onEditName = ::editName,
                         count = count,
+                        onContinue = { activate(row.id) },
                         enabled = !pending,
                         onRename = { name ->
-                            save { dao.renameSeries(row.id, name) }
+                            save {
+                                dao.renameSeries(row.id, name)
+                                editName(null)
+                            }
                         },
-                        onRemove = { save { dao.deleteSeries(row.id) } },
+                        onRemove = { save {
+                            dao.deleteSeries(row.id)
+                            drafts.clearSeries(trainingId, row.id)
+                        } },
                     )
+                    if (activeSeries == row.id) {
+                        SeriesDraftDialog(drafts, trainingId, row.id, label, onClose = { activate(null) })
+                    }
                 }
             }
             if (writeError) {
@@ -86,23 +115,24 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String) {
 private fun SeriesCard(
     label: String,
     name: String,
+    proposedName: String?,
+    onEditName: (String?) -> Unit,
     count: Int,
     enabled: Boolean,
+    onContinue: () -> Unit,
     onRename: (String?) -> Unit,
     onRemove: () -> Unit,
 ) {
-    var editing by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
-    var draftName by rememberSaveable { mutableStateOf("") }
 
     Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.fillMaxWidth().padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.series_count, count), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onContinue, enabled = enabled) { Text(stringResource(R.string.series_continue)) }
             Row {
                 TextButton(enabled = enabled, onClick = {
-                    draftName = name
-                    editing = true
+                    onEditName(name)
                 }) { Text(stringResource(R.string.series_rename)) }
                 TextButton(enabled = enabled, onClick = { removing = true }) {
                     Text(stringResource(R.string.series_remove))
@@ -111,26 +141,26 @@ private fun SeriesCard(
         }
     }
 
-    if (editing) {
+    if (proposedName != null) {
         AlertDialog(
-            onDismissRequest = { editing = false },
+            onDismissRequest = { if (enabled) onEditName(null) },
             title = { Text(label) },
             text = {
                 OutlinedTextField(
-                    value = draftName,
-                    onValueChange = { draftName = it },
+                    value = proposedName,
+                    onValueChange = onEditName,
+                    enabled = enabled,
                     label = { Text(stringResource(R.string.series_name)) },
                     singleLine = true,
                 )
             },
             confirmButton = {
                 TextButton(enabled = enabled, onClick = {
-                    onRename(draftName.trim().ifEmpty { null })
-                    editing = false
+                    onRename(proposedName.trim().ifEmpty { null })
                 }) { Text(stringResource(R.string.series_save)) }
             },
             dismissButton = {
-                TextButton(onClick = { editing = false }) { Text(stringResource(R.string.series_cancel)) }
+                TextButton(enabled = enabled, onClick = { onEditName(null) }) { Text(stringResource(R.string.series_cancel)) }
             },
         )
     }
@@ -153,4 +183,55 @@ private fun SeriesCard(
             },
         )
     }
+}
+
+private enum class InputMethod(val label: Int) {
+    Keyboard(R.string.mode_keyboard), Cells(R.string.mode_cells), Photo(R.string.mode_photo), Sheet(R.string.mode_sheet)
+}
+
+@Composable
+private fun SeriesDraftDialog(
+    drafts: TrainingDraftStore,
+    trainingId: String,
+    seriesId: String,
+    label: String,
+    onClose: () -> Unit,
+) {
+    var method by remember(seriesId) {
+        mutableStateOf(InputMethod.entries.find { it.name == drafts.seriesValue(trainingId, "$seriesId/method") }
+            ?: InputMethod.Keyboard)
+    }
+    var menuOpen by remember { mutableStateOf(false) }
+    var text by remember(seriesId) { mutableStateOf(drafts.seriesValue(trainingId, "$seriesId/input").orEmpty()) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(label) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(stringResource(R.string.input_mode), style = MaterialTheme.typography.labelLarge)
+                androidx.compose.foundation.layout.Box {
+                    OutlinedButton(onClick = { menuOpen = true }) { Text(stringResource(method.label)) }
+                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                        InputMethod.entries.forEach { option ->
+                            DropdownMenuItem(text = { Text(stringResource(option.label)) }, onClick = {
+                                if (drafts.putSeriesValue(trainingId, "$seriesId/method", option.name)) {
+                                    method = option
+                                    menuOpen = false
+                                }
+                            })
+                        }
+                    }
+                }
+                OutlinedTextField(text, { value ->
+                    if (drafts.putSeriesValue(trainingId, "$seriesId/input", value)) text = value
+                }, label = { Text(stringResource(R.string.series_draft)) })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onClose) { Text(stringResource(R.string.back_to_training)) }
+        },
+    )
 }

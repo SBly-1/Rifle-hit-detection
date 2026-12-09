@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -43,8 +44,18 @@ import kotlinx.coroutines.launch
 private val calendarDate = DateTimeFormatter.ofPattern("dd.MM.uuuu")
 private val clockTime = DateTimeFormatter.ofPattern("HH:mm")
 
+private val editingCardSaver = listSaver<TrainingRow, String>(
+    save = { listOf(it.id, it.date, it.title, it.time.orEmpty(), it.note.orEmpty(), it.completed.toString()) },
+    restore = { TrainingRow(
+        id = it[0], date = it[1], title = it[2], time = it[3].ifEmpty { null },
+        note = it[4].ifEmpty { null }, completed = it[5].toBoolean(),
+    ) },
+)
+
 @Composable
 internal fun TrainingJournal(dao: JournalDao) {
+    val context = LocalContext.current
+    val drafts = remember(context) { TrainingDraftStore(context) }
     val trainings by remember(dao) { dao.observeTrainings() }.collectAsState(initial = null)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -55,7 +66,12 @@ internal fun TrainingJournal(dao: JournalDao) {
         when {
             rows == null -> Column(content.padding(24.dp)) { CircularProgressIndicator() }
             id == null -> JournalList(
-                rows = rows,
+                rows = remember(rows) {
+                    val persisted = rows.associateBy { it.id }
+                    val overlays = drafts.cards().filter { persisted[it.id]?.completed != true }
+                    (persisted + overlays.associateBy { it.id }).values
+                        .sortedWith(compareByDescending<TrainingRow> { it.date }.thenByDescending { it.time }.thenBy { it.id })
+                },
                 modifier = content,
                 onAdd = { selectedId = UUID.randomUUID().toString() },
                 onOpen = { selectedId = it },
@@ -63,6 +79,7 @@ internal fun TrainingJournal(dao: JournalDao) {
             else -> TrainingForm(
                 id = id,
                 original = rows.find { it.id == id },
+                drafts = drafts,
                 dao = dao,
                 modifier = content,
                 onClose = { selectedId = null },
@@ -96,7 +113,13 @@ private fun JournalList(
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(row.title, style = MaterialTheme.typography.titleLarge)
+                    Text(row.title.ifBlank { stringResource(R.string.training_untitled) }, style = MaterialTheme.typography.titleLarge)
+                    if (row.completed) {
+                        Text(stringResource(R.string.training_completed), style = MaterialTheme.typography.labelMedium)
+                    } else {
+                        Text(stringResource(R.string.training_draft), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { onOpen(row.id) }) { Text(stringResource(R.string.continue_training)) }
+                    }
                     val date = LocalDate.parse(row.date).format(calendarDate)
                     Text(listOfNotNull(date, row.time).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
                 }
@@ -109,18 +132,48 @@ private fun JournalList(
 private fun TrainingForm(
     id: String,
     original: TrainingRow?,
+    drafts: TrainingDraftStore,
     dao: JournalDao,
     modifier: Modifier,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var title by rememberSaveable(id) { mutableStateOf(original?.title.orEmpty()) }
-    var date by rememberSaveable(id) { mutableStateOf(original?.date ?: LocalDate.now().toString()) }
-    var time by rememberSaveable(id) { mutableStateOf(original?.time) }
-    var note by rememberSaveable(id) { mutableStateOf(original?.note.orEmpty()) }
+    val initial = remember(id) { if (original?.completed == true) original else drafts.card(id) ?: original }
+    var card by rememberSaveable(id, stateSaver = editingCardSaver) {
+        mutableStateOf(initial ?: TrainingRow(id = id, date = LocalDate.now().toString(), title = ""))
+    }
     var saving by remember { mutableStateOf(false) }
     var saveFailed by remember { mutableStateOf(false) }
+
+    fun edit(updated: TrainingRow) {
+        if (original?.completed == true || drafts.putCard(updated)) {
+            card = updated
+            saveFailed = false
+        } else {
+            saveFailed = true
+        }
+    }
+
+    fun save(completed: Boolean) {
+        if (saving || card.title.isBlank()) return
+        saving = true
+        saveFailed = false
+        val row = card.copy(title = card.title.trim(), note = card.note?.trim()?.ifEmpty { null }, completed = completed)
+        scope.launch {
+            try {
+                if (original == null) dao.insertTraining(row) else dao.updateTraining(row)
+                val cleared = drafts.clearCard(id) && (!row.completed || drafts.putSeriesValue(id, "active", null))
+                if (cleared) onClose() else saveFailed = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                saveFailed = true
+            } finally {
+                saving = false
+            }
+        }
+    }
 
     BackHandler { if (!saving) onClose() }
     Column(
@@ -133,56 +186,41 @@ private fun TrainingForm(
             style = MaterialTheme.typography.headlineLarge,
         )
         OutlinedTextField(
-            title, { title = it }, Modifier.fillMaxWidth(),
+            card.title, { edit(card.copy(title = it)) }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.training_title)) }, singleLine = true,
         )
-        val selectedDate = LocalDate.parse(date)
+        val selectedDate = LocalDate.parse(card.date)
         OutlinedButton(onClick = {
             DatePickerDialog(context, { _, year, month, day ->
-                date = LocalDate.of(year, month + 1, day).toString()
+                edit(card.copy(date = LocalDate.of(year, month + 1, day).toString()))
             }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).show()
         }) { Text(stringResource(R.string.training_date, selectedDate.format(calendarDate))) }
         OutlinedButton(onClick = {
-            val current = time?.let { LocalTime.parse(it) } ?: LocalTime.now()
+            val current = card.time?.let { LocalTime.parse(it) } ?: LocalTime.now()
             TimePickerDialog(context, { _, hour, minute ->
-                time = LocalTime.of(hour, minute).format(clockTime)
+                edit(card.copy(time = LocalTime.of(hour, minute).format(clockTime)))
             }, current.hour, current.minute, true).show()
         }) {
-            Text(time?.let { stringResource(R.string.training_time, it) } ?: stringResource(R.string.choose_time))
+            Text(card.time?.let { stringResource(R.string.training_time, it) } ?: stringResource(R.string.choose_time))
         }
-        if (time != null) {
-            TextButton(onClick = { time = null }) { Text(stringResource(R.string.clear_time)) }
+        if (card.time != null) {
+            TextButton(onClick = { edit(card.copy(time = null)) }) { Text(stringResource(R.string.clear_time)) }
         }
         OutlinedTextField(
-            note, { note = it }, Modifier.fillMaxWidth(),
+            card.note.orEmpty(), { edit(card.copy(note = it)) }, Modifier.fillMaxWidth(),
             label = { Text(stringResource(R.string.training_note)) }, minLines = 2,
         )
         if (saveFailed) {
             Text(stringResource(R.string.save_failed), color = MaterialTheme.colorScheme.error)
         }
-        Button(enabled = title.isNotBlank() && !saving, onClick = {
-            if (saving) return@Button
-            saving = true
-            saveFailed = false
-            val row = (original ?: TrainingRow(id = id, date = date, title = title)).copy(
-                title = title.trim(),
-                date = date,
-                time = time,
-                note = note.trim().ifEmpty { null },
-            )
-            scope.launch {
-                try {
-                    if (original == null) dao.insertTraining(row) else dao.updateTraining(row)
-                    onClose()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    saveFailed = true
-                } finally {
-                    saving = false
-                }
+        Button(enabled = card.title.isNotBlank() && !saving, onClick = { save(original?.completed == true) }) {
+            Text(stringResource(R.string.save_training))
+        }
+        if (original?.completed != true) {
+            OutlinedButton(enabled = card.title.isNotBlank() && !saving, onClick = { save(true) }) {
+                Text(stringResource(R.string.finish_training))
             }
-        }) { Text(stringResource(R.string.save_training)) }
+        }
         if (original != null) TrainingSeriesSection(dao, id)
     }
 }
