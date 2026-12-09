@@ -31,5 +31,5 @@ internal fun AttachedPhoto(dao: JournalDao, seriesId: String, file: File) {
             modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp))
     }
     OutlinedButton(onClick = { open = true }) { Text(stringResource(R.string.photo_open)) }
-    if (open) PhotoEditorDialog(file, onClose = { open = false })
+    if (open) MarkEditorDialog(dao, seriesId, file, onClose = { open = false })
 }

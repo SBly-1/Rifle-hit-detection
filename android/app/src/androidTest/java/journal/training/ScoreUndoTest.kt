@@ -37,12 +37,18 @@ class ScoreUndoTest {
                 old.execSQL("INSERT INTO trainings(id,date,title,completed) VALUES('t','2026-12-09','Журнал',1)")
                 old.execSQL("INSERT INTO series(id,trainingId,position) VALUES('s','t',0)")
                 old.execSQL("INSERT INTO results(id,seriesId,position,value) VALUES('r','s',0,'0')")
+                old.execSQL("INSERT INTO series(id,trainingId,position) VALUES('photo-series','t',1)")
+                old.execSQL("INSERT INTO attachments(id,seriesId,fileRef) VALUES('a','photo-series','local.jpg')")
+                old.execSQL("INSERT INTO marks(id,seriesId,position,x,y) VALUES('m1','s',0,0.2,0.3)")
+                old.execSQL("INSERT INTO marks(id,seriesId,position,x,y) VALUES('m2','photo-series',0,0.4,0.5)")
                 old.version = 1
             }
             val database = Room.databaseBuilder(context, JournalDatabase::class.java, name).build()
             try {
                 val dao = database.journalDao()
                 assertEquals("0", dao.results("s").single().value)
+                assertEquals("m1", dao.observeMarks("s", MarkPage.Sheet).first().single().id)
+                assertEquals("m2", dao.observeMarks("photo-series", MarkPage.Photo).first().single().id)
                 assertNull(dao.observeUndo("s").first())
                 dao.replaceResult("s", "r", "5")
                 dao.undoLast("s", dao.observeUndo("s").first()!!.operationId)

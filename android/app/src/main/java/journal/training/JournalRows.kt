@@ -1,5 +1,6 @@
 package journal.training
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -55,6 +56,8 @@ data class AttachmentRow(
     val fileRef: String,
 )
 
+enum class MarkPage { Photo, Sheet }
+
 @Entity(
     tableName = "marks",
     foreignKeys = [
@@ -62,7 +65,7 @@ data class AttachmentRow(
         ForeignKey(ResultRow::class, ["seriesId", "id"], ["seriesId", "resultId"]),
     ],
     indices = [
-        Index(value = ["seriesId", "position"], unique = true),
+        Index(value = ["seriesId", "page", "position"], unique = true),
         Index(value = ["seriesId", "resultId"]),
     ],
 )
@@ -74,6 +77,7 @@ data class MarkRow(
     val y: Double,
     val value: String? = null,
     val resultId: String? = null,
+    @ColumnInfo(defaultValue = "'Photo'") val page: MarkPage = MarkPage.Photo,
 ) {
     init {
         require(x in 0.0..1.0 && y in 0.0..1.0)

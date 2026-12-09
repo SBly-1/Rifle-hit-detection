@@ -2,6 +2,8 @@ package journal.training
 
 import android.content.Context
 import androidx.room.AutoMigration
+import androidx.room.migration.AutoMigrationSpec
+import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
@@ -14,9 +16,9 @@ import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
 @Database(
-    entities = [TrainingRow::class, SeriesRow::class, ResultRow::class, AttachmentRow::class, MarkRow::class, ScoreUndo::class],
-    version = 2,
-    autoMigrations = [AutoMigration(from = 1, to = 2)],
+    entities = [TrainingRow::class, SeriesRow::class, ResultRow::class, AttachmentRow::class, MarkRow::class, ScoreUndo::class, MarkUndo::class],
+    version = 3,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3, spec = AssignMarkPages::class)],
 )
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun journalDao(): JournalDao
@@ -31,8 +33,15 @@ abstract class JournalDatabase : RoomDatabase() {
     }
 }
 
+class AssignMarkPages : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) {
+        // Existing marks used the series photo when one existed and the blank sheet otherwise.
+        db.execSQL("UPDATE marks SET page = 'Sheet' WHERE NOT EXISTS (SELECT 1 FROM attachments WHERE attachments.seriesId = marks.seriesId)")
+    }
+}
+
 @Dao
-abstract class JournalDao : ScoreEdits() {
+abstract class JournalDao : MarkEdits() {
     @Query("SELECT * FROM trainings ORDER BY date DESC, time DESC, id")
     abstract fun observeTrainings(): Flow<List<TrainingRow>>
 
@@ -119,7 +128,6 @@ abstract class JournalDao : ScoreEdits() {
     }
 
     @Insert abstract suspend fun insertAttachment(row: AttachmentRow)
-    @Insert abstract suspend fun insertMark(row: MarkRow)
 
     @Query("SELECT * FROM results WHERE seriesId = :seriesId ORDER BY position")
     abstract suspend fun results(seriesId: String): List<ResultRow>
