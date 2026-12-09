@@ -67,14 +67,14 @@ internal fun HistoryList(
         item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge) }
         item { HistoryControls(filter, onFilterChange) }
         item { Button(onClick = onAdd) { Text(stringResource(R.string.add_training)) } }
+        if (days.isEmpty()) {
+            item { Text(stringResource(if (filter.active) R.string.history_no_matches else R.string.empty_journal), style = MaterialTheme.typography.bodyLarge) }
+        }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedButton(onClick = onProgress) { Text(stringResource(R.string.period_progress)) }
                 additionalActions()
             }
-        }
-        if (days.isEmpty()) {
-            item { Text(stringResource(if (filter.active) R.string.history_no_matches else R.string.empty_journal), style = MaterialTheme.typography.bodyLarge) }
         }
         for ((date, dayEntries) in days) {
             item(key = "day/$date", contentType = "day") {

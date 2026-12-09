@@ -42,3 +42,9 @@ dependencies {
     implementation("androidx.compose.material3:material3:1.4.0")
     implementation("androidx.room:room-runtime:2.8.4")
 }
+
+tasks.register("journalDataCheck") {
+    group = "verification"
+    description = "Проверяет данные журнала, импорт и связанные сценарии интерфейса на Android-устройстве."
+    dependsOn("connectedDebugAndroidTest")
+}

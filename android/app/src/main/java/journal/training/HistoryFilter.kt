@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import java.time.Instant
@@ -61,6 +62,7 @@ private fun Long.pickerDay() = Instant.ofEpochMilli(this).atZone(ZoneOffset.UTC)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HistoryControls(filter: HistoryFilter, onChange: (HistoryFilter) -> Unit) {
+    val focusManager = LocalFocusManager.current
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(
@@ -69,7 +71,10 @@ internal fun HistoryControls(filter: HistoryFilter, onChange: (HistoryFilter) ->
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { calendarOpen = true }) {
+            OutlinedButton(onClick = {
+                focusManager.clearFocus()
+                calendarOpen = true
+            }) {
                 Text(when {
                     filter.day != null -> stringResource(R.string.history_filter_day, filter.day.format(filterDayFormat))
                     filter.month != null -> stringResource(R.string.history_filter_month, filter.month.format(filterMonthFormat))

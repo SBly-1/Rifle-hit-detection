@@ -80,14 +80,13 @@ class HistoryFilterUiTest {
     private fun selectDay(day: LocalDate) {
         val locale = context.resources.configuration.locales[0]
         val label = day.format(DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.FULL).withLocale(locale))
-        waitFor(label) {
-            val root = instrumentation.uiAutomation.rootInActiveWindow
-            val node = find(root) {
-                it.text?.contains(label, ignoreCase = true) == true ||
-                    it.contentDescription?.contains(label, ignoreCase = true) == true
-            }
-            performClick(node)
+        fun dateNode() = find(instrumentation.uiAutomation.rootInActiveWindow) {
+            it.text?.contains(label, ignoreCase = true) == true ||
+                it.contentDescription?.contains(label, ignoreCase = true) == true
         }
+        waitFor(label) { performClick(dateNode()) }
+        // The confirmation button is enabled for the previously selected date as well.
+        waitFor("выбор $label") { dateNode()?.isChecked == true }
     }
 
     private fun setText(text: String) {
@@ -127,6 +126,11 @@ class HistoryFilterUiTest {
             if (condition()) return
             SystemClock.sleep(75)
         }
-        assertTrue(label, condition())
+        val visible = mutableListOf<String>()
+        find(instrumentation.uiAutomation.rootInActiveWindow) {
+            (it.text ?: it.contentDescription)?.let { text -> visible.add(text.toString()) }
+            false
+        }
+        assertTrue("$label — $visible", condition())
     }
 }
