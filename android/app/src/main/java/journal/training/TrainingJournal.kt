@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -18,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -65,79 +62,33 @@ internal fun TrainingJournal(dao: JournalDao) {
 @Composable
 private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshRequests: () -> Unit) {
     var newId by remember { mutableStateOf<String?>(null) }
-    val trainings by remember(dao) { dao.observeTrainings() }.collectAsState(initial = null)
+    val history by remember(dao) { dao.observeHistory() }.collectAsState(initial = null)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
 
     Scaffold { insets ->
         val content = Modifier.fillMaxSize().padding(insets)
-        val rows = trainings
+        val rows = history
         val id = selectedId
         when {
             rows == null -> Column(content.padding(24.dp)) { CircularProgressIndicator() }
-            id == null -> JournalList(
-                rows = remember(rows) {
-                    val persisted = rows.associateBy { it.id }
-                    val overlays = drafts.cards().filter { persisted[it.id]?.completed != true }
-                    (persisted + overlays.associateBy { it.id }).values
-                        .sortedWith(compareByDescending<TrainingRow> { it.date }.thenByDescending { it.time }.thenBy { it.id })
-                },
+            id == null -> HistoryList(
+                entries = remember(rows) { mergeJournalHistory(rows, drafts.cards()) },
                 modifier = content,
                 onAdd = { newId = UUID.randomUUID().toString(); selectedId = newId },
                 onOpen = { selectedId = it },
             )
-            id != newId && rows.none { it.id == id } && drafts.card(id) == null -> {
+            id != newId && rows.none { it.training.id == id } && drafts.card(id) == null -> {
                 LaunchedEffect(id) { selectedId = null }
             }
             else -> TrainingForm(
                 id = id,
-                original = rows.find { it.id == id },
+                original = rows.find { it.training.id == id }?.training,
                 drafts = drafts,
                 dao = dao,
                 modifier = content,
                 onClose = { selectedId = null },
                 onDeletionRequested = { selectedId = null; refreshRequests() },
             )
-        }
-    }
-}
-
-@Composable
-private fun JournalList(
-    rows: List<TrainingRow>,
-    modifier: Modifier,
-    onAdd: () -> Unit,
-    onOpen: (String) -> Unit,
-) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge) }
-        item { Button(onClick = onAdd) { Text(stringResource(R.string.add_training)) } }
-        if (rows.isEmpty()) {
-            item { Text(stringResource(R.string.empty_journal), style = MaterialTheme.typography.bodyLarge) }
-        }
-        items(rows, key = { it.id }) { row ->
-            Surface(
-                onClick = { onOpen(row.id) },
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-            ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(row.title.ifBlank { stringResource(R.string.training_untitled) }, style = MaterialTheme.typography.titleLarge)
-                    if (row.completed) {
-                        Text(stringResource(R.string.training_completed), style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { onOpen(row.id) }) { Text(stringResource(R.string.edit_completed_training)) }
-                    } else {
-                        Text(stringResource(R.string.training_draft), style = MaterialTheme.typography.labelMedium)
-                        TextButton(onClick = { onOpen(row.id) }) { Text(stringResource(R.string.continue_training)) }
-                    }
-                    val date = LocalDate.parse(row.date).format(calendarDate)
-                    Text(listOfNotNull(date, row.time).joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
         }
     }
 }

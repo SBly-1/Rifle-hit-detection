@@ -1,0 +1,4 @@
+<resources>
+    <string name="history_time_and_count">%1$s · Серий: %2$d</string>
+    <string name="history_time_unknown">Время не указано</string>
+</resources>

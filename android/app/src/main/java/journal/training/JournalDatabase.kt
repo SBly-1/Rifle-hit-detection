@@ -45,6 +45,12 @@ abstract class JournalDao : MarkEdits() {
     @Query("SELECT * FROM trainings ORDER BY date DESC, time DESC, id")
     abstract fun observeTrainings(): Flow<List<TrainingRow>>
 
+    @Query("""
+        SELECT t.*, (SELECT COUNT(*) FROM series AS s WHERE s.trainingId = t.id) AS seriesCount
+        FROM trainings AS t
+    """)
+    abstract fun observeHistory(): Flow<List<HistoryEntry>>
+
     @Insert abstract suspend fun insertTraining(row: TrainingRow)
     @Update abstract suspend fun updateTraining(row: TrainingRow)
 
