@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +55,8 @@ internal fun HistoryList(
     onFilterChange: (HistoryFilter) -> Unit,
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
+    onProgress: () -> Unit,
+    additionalActions: @Composable () -> Unit = {},
 ) {
     val days = remember(entries, filter) { historyByDate(entries.filter { filter.matches(it.training) }) }
     LazyColumn(
@@ -64,6 +67,12 @@ internal fun HistoryList(
         item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineLarge) }
         item { HistoryControls(filter, onFilterChange) }
         item { Button(onClick = onAdd) { Text(stringResource(R.string.add_training)) } }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick = onProgress) { Text(stringResource(R.string.period_progress)) }
+                additionalActions()
+            }
+        }
         if (days.isEmpty()) {
             item { Text(stringResource(if (filter.active) R.string.history_no_matches else R.string.empty_journal), style = MaterialTheme.typography.bodyLarge) }
         }

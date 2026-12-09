@@ -51,6 +51,18 @@ abstract class JournalDao : MarkEdits() {
     """)
     abstract fun observeHistory(): Flow<List<HistoryEntry>>
 
+    @Query("""
+        SELECT r.id AS resultId, t.id AS trainingId, t.date AS date, t.time AS time,
+               s.name AS seriesName, r.value AS value
+        FROM results AS r
+        JOIN series AS s ON s.id = r.seriesId
+        JOIN trainings AS t ON t.id = s.trainingId
+        WHERE t.completed = 1 AND t.date >= :firstDay AND t.date < :endExclusive
+          AND t.title = :exercise
+        ORDER BY t.date, t.time, t.id, s.position, r.position
+    """)
+    abstract fun observePeriodScores(firstDay: String, endExclusive: String, exercise: String): Flow<List<PeriodScore>>
+
     @Insert abstract suspend fun insertTraining(row: TrainingRow)
     @Update abstract suspend fun updateTraining(row: TrainingRow)
 

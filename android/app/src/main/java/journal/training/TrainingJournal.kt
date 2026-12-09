@@ -27,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -66,6 +67,8 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
     var filter by rememberSaveable(stateSaver = HistoryFilter.saver) { mutableStateOf(HistoryFilter()) }
     val history by remember(dao) { dao.observeHistory() }.collectAsState(initial = null)
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var progressOpen by rememberSaveable { mutableStateOf(false) }
+    val screenState = rememberSaveableStateHolder()
 
     Scaffold { insets ->
         val content = Modifier.fillMaxSize().padding(insets)
@@ -73,6 +76,10 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
         val id = selectedId
         when {
             rows == null -> Column(content.padding(24.dp)) { CircularProgressIndicator() }
+            id == null && progressOpen -> screenState.SaveableStateProvider("progress") {
+                PeriodProgressScreen(dao, rows, content,
+                    onBack = { progressOpen = false }, onOpen = { selectedId = it })
+            }
             id == null -> HistoryList(
                 entries = remember(rows) { mergeJournalHistory(rows, drafts.cards()) },
                 modifier = content,
@@ -84,6 +91,7 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
                     selectedId = newId
                 },
                 onOpen = { selectedId = it },
+                onProgress = { progressOpen = true },
             )
             id != newId && rows.none { it.training.id == id } && drafts.card(id) == null -> {
                 LaunchedEffect(id) { selectedId = null }
@@ -95,6 +103,7 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
                 drafts = drafts,
                 dao = dao,
                 modifier = content,
+                backLabel = if (progressOpen) R.string.back_to_progress else R.string.back_to_journal,
                 onClose = { selectedId = null },
                 onDeletionRequested = { selectedId = null; refreshRequests() },
             )
@@ -110,6 +119,7 @@ private fun TrainingForm(
     drafts: TrainingDraftStore,
     dao: JournalDao,
     modifier: Modifier,
+    backLabel: Int,
     onClose: () -> Unit,
     onDeletionRequested: () -> Unit,
 ) {
@@ -156,7 +166,7 @@ private fun TrainingForm(
         modifier.verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TextButton(onClick = onClose, enabled = !saving) { Text(stringResource(R.string.back_to_journal)) }
+        TextButton(onClick = onClose, enabled = !saving) { Text(stringResource(backLabel)) }
         Text(
             stringResource(if (original == null) R.string.new_training else R.string.edit_training),
             style = MaterialTheme.typography.headlineLarge,

@@ -1,0 +1,65 @@
+package journal.training
+
+import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.time.LocalDate
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class PeriodProgressTest {
+    @Test
+    fun weekAcrossYearAndLeapMonthUseLocalCalendarBoundaries() {
+        val week = ProgressPeriod.Week.range(LocalDate.parse("2025-01-05"))
+        assertEquals(ProgressRange(LocalDate.parse("2024-12-30"), LocalDate.parse("2025-01-06")), week)
+        val month = ProgressPeriod.Month.range(LocalDate.parse("2024-02-29"))
+        assertEquals(ProgressRange(LocalDate.parse("2024-02-01"), LocalDate.parse("2024-03-01")), month)
+    }
+
+    @Test
+    fun frequencyIncludesScorelessCardsAndHistoryUsesOnlyCellsOfSelectedExercise(): Unit = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        try {
+            val dao = db.journalDao()
+            val monday = "2024-12-30"
+            val week = ProgressPeriod.Week.range(LocalDate.parse(monday))
+            val exercise = "Растяжка"
+            suspend fun create(id: String, date: String, title: String, completed: Boolean, vararg scores: String): String {
+                dao.insertTraining(TrainingRow(id, date, title, completed = completed))
+                val seriesId = dao.addSeries(id, null)
+                if (scores.isNotEmpty()) dao.appendResults(seriesId, scores.toList())
+                return seriesId
+            }
+            val series = create("A", monday, exercise, true, "8", "0")
+            create("B", monday, exercise, true)
+            create("C", monday, exercise, false, "7")
+            create("previous", "2024-12-29", exercise, true, "10")
+            create("next", "2025-01-06", exercise, true, "10")
+            dao.insertMark(MarkRow(seriesId = series, position = 0, x = .5, y = .4,
+                resultId = dao.results(series).first().id))
+            dao.addMark(series, MarkPage.Sheet, .2, .5)
+            val history = dao.observeHistory()
+            val scores = dao.observePeriodScores(week.first.toString(), week.endExclusive.toString(), exercise)
+            assertEquals(PeriodCounts(2, 1), periodCounts(history.first(), week))
+            assertEquals(listOf("8", "0"), scores.first().map { it.value })
+
+            create("other", "2025-01-03", "Баланс", true, "6")
+            create("sunday", "2025-01-05", exercise, true, "2.5")
+            assertEquals(PeriodCounts(4, 3), periodCounts(history.first(), week))
+            assertEquals(listOf("A" to "8", "A" to "0", "sunday" to "2.5"),
+                scores.first().map { it.trainingId to it.value })
+
+            val month = ProgressPeriod.Month.range(LocalDate.parse("2025-01-01"))
+            assertEquals(PeriodCounts(3, 3), periodCounts(history.first(), month))
+            assertEquals(listOf("2.5", "10"), dao.observePeriodScores(
+                month.first.toString(), month.endExclusive.toString(), exercise).first().map { it.value })
+        } finally {
+            db.close()
+        }
+    }
+}
