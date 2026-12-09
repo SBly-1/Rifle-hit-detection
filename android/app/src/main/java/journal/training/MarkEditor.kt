@@ -41,6 +41,7 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
     val rows = marks.orEmpty()
     var selectedId by rememberSaveable(seriesId, page) { mutableStateOf<String?>(null) }
     val selected = rows.find { it.id == selectedId }
+    var sliderPreview by remember(selected) { mutableStateOf<Offset?>(null) }
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -65,7 +66,8 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
     PhotoEditorDialog(file = file, onClose = { if (!busy) onClose() }, overlay = { frame, editing ->
         MarkOverlay(
             frame = frame, rows = rows, selectedId = selected?.id,
-            editable = editing && !busy && marks != null,
+            sliderPreview = sliderPreview.takeIf { editing },
+            editable = editing && !busy && marks != null && sliderPreview == null,
             onSelect = { selectedId = it },
             onAdd = { point -> write {
                 selectedId = dao.addMark(seriesId, page, point.x.toDouble(), point.y.toDouble())
@@ -98,6 +100,13 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
                     undo?.let { action -> write { selectedId = dao.undoMark(seriesId, page, action.operationId) } }
                 }) { Text(stringResource(R.string.mark_undo)) }
             }
+            selected?.let { row ->
+                MarkPositionControls(
+                    mark = row, enabled = !busy,
+                    onPreview = { sliderPreview = it },
+                    onMove = { x, y -> move(row.id, x, y) },
+                )
+            }
         }
         if (failed) Text(stringResource(R.string.mark_write_error), color = MaterialTheme.colorScheme.error)
     })
@@ -115,6 +124,7 @@ private fun MarkOverlay(
     frame: PhotoFrame,
     rows: List<MarkRow>,
     selectedId: String?,
+    sliderPreview: Offset?,
     editable: Boolean,
     onSelect: (String) -> Unit,
     onAdd: (Offset) -> Unit,
@@ -163,7 +173,8 @@ private fun MarkOverlay(
         clipRect(frame.left, frame.top, frame.left + frame.width, frame.top + frame.height) {
             rows.forEach { row ->
                 val moving = preview?.takeIf { it.first == row.id }
-                val center = frame.toScreen(moving?.second ?: row.point())
+                val adjusted = sliderPreview.takeIf { row.id == selectedId }
+                val center = frame.toScreen(moving?.second ?: adjusted ?: row.point())
                 val active = row.id == selectedId || moving != null
                 val radius = if (active) 9.dp.toPx() else 6.dp.toPx()
                 drawCircle(Color.Black, radius + 1.dp.toPx(), center)

@@ -4,9 +4,16 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -80,60 +87,92 @@ internal fun PhotoEditorDialog(
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onClose) { Text(stringResource(R.string.back_to_training_series)) }
                     FilterChip(selected = !editing, onClick = { editing = false },
                         label = { Text(stringResource(R.string.photo_view_mode)) })
                     FilterChip(selected = editing, onClick = { editing = true },
                         label = { Text(stringResource(R.string.photo_edit_mode)) })
                 }
-                val background = MaterialTheme.colorScheme.surfaceContainerHighest
-                val gesture = if (!editing && enabled && source != null) {
-                    Modifier.pointerInput(source, viewport) {
-                        detectTransformGestures { centroid, pan, scale, _ ->
-                            view = view.transform(source, viewport, centroid, pan, scale)
-                        }
-                    }
-                } else Modifier
-                Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().background(background)
-                    .onSizeChanged { viewport = it }.then(gesture)) {
-                    if (enabled && source != null) {
-                        val frame = view.frame(source, viewport)
-                        val image = remember(photo) { photo?.bitmap?.asImageBitmap() }
-                        val description = stringResource(if (file == null) R.string.photo_blank else R.string.series_photo)
-                        Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
-                            if (image == null) {
-                                drawRect(Color.White, Offset(frame.left, frame.top), Size(frame.width, frame.height))
-                            } else {
-                                withTransform({
-                                    translate(frame.left, frame.top)
-                                    scale(frame.width / image.width, frame.height / image.height, pivot = Offset.Zero)
-                                }) { drawImage(image) }
+                ResponsivePhotoWorkspace(
+                    viewport = { viewportModifier ->
+                        val background = MaterialTheme.colorScheme.surfaceContainerHighest
+                        val gesture = if (!editing && enabled && source != null) {
+                            Modifier.pointerInput(source, viewport) {
+                                detectTransformGestures { centroid, pan, scale, _ ->
+                                    view = view.transform(source, viewport, centroid, pan, scale)
+                                }
+                            }
+                        } else Modifier
+                        Box(viewportModifier.clipToBounds().background(background)
+                            .onSizeChanged { viewport = it }.then(gesture)) {
+                            if (enabled && source != null) {
+                                val frame = view.frame(source, viewport)
+                                val image = remember(photo) { photo?.bitmap?.asImageBitmap() }
+                                val description = stringResource(if (file == null) R.string.photo_blank else R.string.series_photo)
+                                Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
+                                    if (image == null) {
+                                        drawRect(Color.White, Offset(frame.left, frame.top), Size(frame.width, frame.height))
+                                    } else {
+                                        withTransform({
+                                            translate(frame.left, frame.top)
+                                            scale(frame.width / image.width, frame.height / image.height, pivot = Offset.Zero)
+                                        }) { drawImage(image) }
+                                    }
+                                }
+                                overlay(frame, editing)
+                            } else if (loading) {
+                                CircularProgressIndicator(Modifier.align(Alignment.Center))
+                            } else if (source == null) {
+                                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(stringResource(R.string.photo_read_error))
+                                    TextButton(onClick = { retry++ }) { Text(stringResource(R.string.photo_retry)) }
+                                }
                             }
                         }
-                        overlay(frame, editing)
-                    } else if (loading) {
-                        CircularProgressIndicator(Modifier.align(Alignment.Center))
-                    } else if (source == null) {
-                        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(stringResource(R.string.photo_read_error))
-                            TextButton(onClick = { retry++ }) { Text(stringResource(R.string.photo_retry)) }
+                    },
+                    tools = {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceEvenly) {
+                            val out = stringResource(R.string.photo_zoom_out)
+                            val into = stringResource(R.string.photo_zoom_in)
+                            TextButton(onClick = { zoomBy(.5f) }, enabled = enabled && view.zoom > 1f,
+                                modifier = Modifier.semantics { contentDescription = out }) { Text("−") }
+                            TextButton(onClick = { view = PhotoView() }, enabled = enabled) {
+                                Text(stringResource(R.string.photo_fit))
+                            }
+                            TextButton(onClick = { zoomBy(2f) }, enabled = enabled && view.zoom < PhotoView.MAX_ZOOM,
+                                modifier = Modifier.semantics { contentDescription = into }) { Text("+") }
                         }
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly) {
-                    val out = stringResource(R.string.photo_zoom_out)
-                    val into = stringResource(R.string.photo_zoom_in)
-                    TextButton(onClick = { zoomBy(.5f) }, enabled = enabled && view.zoom > 1f,
-                        modifier = Modifier.semantics { contentDescription = out }) { Text("−") }
-                    TextButton(onClick = { view = PhotoView() }, enabled = enabled) {
-                        Text(stringResource(R.string.photo_fit))
-                    }
-                    TextButton(onClick = { zoomBy(2f) }, enabled = enabled && view.zoom < PhotoView.MAX_ZOOM,
-                        modifier = Modifier.semantics { contentDescription = into }) { Text("+") }
-                }
-                if (enabled) controls(editing)
+                        if (enabled) controls(editing)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Keep the image and the editor usable together, including short windows and large text. */
+@Composable
+private fun ResponsivePhotoWorkspace(
+    viewport: @Composable (Modifier) -> Unit,
+    tools: @Composable () -> Unit,
+) {
+    val scroll = rememberScrollState()
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth >= 560.dp && maxWidth > maxHeight) {
+            val panelWidth = (maxWidth * 0.4f).coerceAtMost(320.dp)
+            Row(Modifier.fillMaxSize()) {
+                viewport(Modifier.weight(1f).fillMaxHeight())
+                Column(Modifier.width(panelWidth).fillMaxHeight()
+                    .verticalScroll(scroll).padding(horizontal = 8.dp)) { tools() }
+            }
+        } else {
+            val maxPanelHeight = maxHeight * 0.45f
+            Column(Modifier.fillMaxSize()) {
+                viewport(Modifier.weight(1f).fillMaxWidth())
+                Column(Modifier.fillMaxWidth().heightIn(max = maxPanelHeight)
+                    .verticalScroll(scroll).padding(horizontal = 8.dp)) { tools() }
             }
         }
     }
