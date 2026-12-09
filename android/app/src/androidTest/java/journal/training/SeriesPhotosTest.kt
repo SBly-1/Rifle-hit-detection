@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -66,7 +67,51 @@ class SeriesPhotosTest {
     }
 
     @Test
-    fun refusedOrInvalidSourcesAndMarkedSheetsLeaveNoAttachment() = runBlocking {
+    fun blankPageRetainsItsMarksWhenFirstPhotoIsAttachedAndDatabaseReopens() = runBlocking {
+        val token = UUID.randomUUID().toString()
+        val root = File(context.filesDir, "test-$token")
+        val name = "blank-$token.db"
+        val photos = SeriesPhotos(root)
+        fun open() = Room.databaseBuilder(context, JournalDatabase::class.java, name).build()
+        var db = open()
+        try {
+            var dao = db.journalDao()
+            dao.insertTraining(TrainingRow("t", "2026-12-09", "Лист и фото"))
+            val series = dao.addSeries("t", null)
+            repeat(3) { n -> dao.addMark(series, MarkPage.Sheet, .1 * (n + 1), .5) }
+            val sheet = dao.observeMarks(series, MarkPage.Sheet).first()
+            assertEquals(3, sheet.size)
+            assertNull(dao.attachment(series))
+            assertTrue(dao.results(series).isEmpty())
+
+            assertTrue(photos.attach(dao, series) { png().inputStream() })
+            val attachment = checkNotNull(dao.attachment(series))
+            val image = dao.addMark(series, MarkPage.Photo, .7, .8)
+            val photo = dao.observeMarks(series, MarkPage.Photo).first()
+            dao.moveMark(series, MarkPage.Sheet, sheet.first().id, .4, .6)
+            val operation = checkNotNull(dao.observeMarkUndo(series, MarkPage.Sheet).first())
+
+            db.close()
+            db = open()
+            dao = db.journalDao()
+            assertEquals(sheet.first().id, dao.undoMark(series, MarkPage.Sheet, operation.operationId))
+            assertEquals(sheet, dao.observeMarks(series, MarkPage.Sheet).first())
+            assertEquals(photo, dao.observeMarks(series, MarkPage.Photo).first())
+            assertEquals(image, photo.single().id)
+            assertFalse(photos.attach(dao, series) { png().inputStream() })
+            assertEquals(attachment, dao.attachment(series))
+            assertTrue(photos.file(attachment).isFile)
+            assertTrue(dao.results(series).isEmpty())
+            assertTrue(sheet.all { it.value == null && it.resultId == null })
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun refusedOrInvalidSourcesAndMarkedPhotoPageLeaveNoAttachment() = runBlocking {
         val root = File(context.filesDir, "test-${UUID.randomUUID()}")
         val photos = SeriesPhotos(root)
         val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
@@ -76,7 +121,7 @@ class SeriesPhotosTest {
             val series = dao.addSeries("t", null)
             assertTrue(runCatching { photos.attach(dao, series) { throw SecurityException() } }.isFailure)
             assertTrue(runCatching { photos.attach(dao, series) { "broken".byteInputStream() } }.isFailure)
-            dao.insertMark(MarkRow(seriesId = series, position = 0, x = 0.1, y = 0.4))
+            dao.addMark(series, MarkPage.Photo, 0.1, 0.4)
             assertFalse(photos.attach(dao, series) { png().inputStream() })
             assertNull(dao.attachment(series))
             assertEquals(1, dao.marks(series).size)

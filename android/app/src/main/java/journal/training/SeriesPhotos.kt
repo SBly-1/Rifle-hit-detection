@@ -38,7 +38,7 @@ internal class SeriesPhotos(filesDir: File) {
                     val preview = sampledPhoto(copy, 160) ?: throw IOException("Unreadable image")
                     preview.recycle()
                     withContext(NonCancellable) {
-                        retained = dao.attachToEmptySheet(row)
+                        retained = dao.attachFirstPhoto(row)
                     }
                     retained
                 } finally {

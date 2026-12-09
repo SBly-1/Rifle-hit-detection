@@ -117,12 +117,12 @@ abstract class JournalDao : MarkEdits() {
     @Query("SELECT fileRef FROM attachments")
     abstract suspend fun photoRefs(): List<String>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM marks WHERE seriesId = :seriesId)")
-    protected abstract suspend fun sheetHasMarks(seriesId: String): Boolean
+    @Query("SELECT EXISTS(SELECT 1 FROM marks WHERE seriesId = :seriesId AND page = :page)")
+    protected abstract suspend fun pageHasMarks(seriesId: String, page: MarkPage): Boolean
 
     @Transaction
-    open suspend fun attachToEmptySheet(row: AttachmentRow): Boolean {
-        if (attachment(row.seriesId) != null || sheetHasMarks(row.seriesId)) return false
+    open suspend fun attachFirstPhoto(row: AttachmentRow): Boolean {
+        if (attachment(row.seriesId) != null || pageHasMarks(row.seriesId, MarkPage.Photo)) return false
         insertAttachment(row)
         return true
     }
