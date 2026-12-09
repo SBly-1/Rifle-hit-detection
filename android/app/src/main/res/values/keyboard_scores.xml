@@ -1,0 +1,8 @@
+<resources>
+    <string name="score_label">Оценка</string>
+    <string name="score_range">Шкала от 0 до 10</string>
+    <string name="score_invalid">Введите число от 0 до 10, например 9,5</string>
+    <string name="score_add">Добавить оценку</string>
+    <string name="scores_saved">Оценки серии (%1$d)</string>
+    <string name="scores_retry">Повторить сохранение</string>
+</resources>

@@ -14,6 +14,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -96,7 +97,7 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String) {
                         } },
                     )
                     if (activeSeries == row.id) {
-                        SeriesDraftDialog(drafts, trainingId, row.id, label, onClose = { activate(null) })
+                        SeriesDraftDialog(dao, drafts, trainingId, row.id, label, onClose = { activate(null) })
                     }
                 }
             }
@@ -191,6 +192,7 @@ private enum class InputMethod(val label: Int) {
 
 @Composable
 private fun SeriesDraftDialog(
+    dao: JournalDao,
     drafts: TrainingDraftStore,
     trainingId: String,
     seriesId: String,
@@ -203,6 +205,32 @@ private fun SeriesDraftDialog(
     }
     var menuOpen by remember { mutableStateOf(false) }
     var text by remember(seriesId) { mutableStateOf(drafts.seriesValue(trainingId, "$seriesId/input").orEmpty()) }
+    val results by remember(dao, seriesId) { dao.observeResults(seriesId) }.collectAsState(initial = emptyList())
+    var submission by remember(seriesId) { mutableStateOf(drafts.pendingScores(trainingId, seriesId)) }
+    var retry by remember { mutableStateOf(0) }
+    var submitFailed by remember { mutableStateOf(false) }
+    val editable = submission == null
+
+    fun editText(value: String) {
+        if (submission == null && drafts.putSeriesValue(trainingId, "$seriesId/input", value)) text = value
+    }
+
+    LaunchedEffect(submission, retry) {
+        val request = submission ?: return@LaunchedEffect
+        submitFailed = false
+        try {
+            dao.appendSubmission(seriesId, request.values, request.id)
+            if (drafts.finishScores(trainingId, seriesId)) {
+                text = ""
+                submission = null
+            } else {
+                submitFailed = true
+            }
+        } catch (_: SQLiteException) {
+            submitFailed = true
+        }
+    }
+
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(label) },
@@ -213,7 +241,7 @@ private fun SeriesDraftDialog(
             ) {
                 Text(stringResource(R.string.input_mode), style = MaterialTheme.typography.labelLarge)
                 androidx.compose.foundation.layout.Box {
-                    OutlinedButton(onClick = { menuOpen = true }) { Text(stringResource(method.label)) }
+                    OutlinedButton(enabled = editable, onClick = { menuOpen = true }) { Text(stringResource(method.label)) }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         InputMethod.entries.forEach { option ->
                             DropdownMenuItem(text = { Text(stringResource(option.label)) }, onClick = {
@@ -225,9 +253,25 @@ private fun SeriesDraftDialog(
                         }
                     }
                 }
-                OutlinedTextField(text, { value ->
-                    if (drafts.putSeriesValue(trainingId, "$seriesId/input", value)) text = value
-                }, label = { Text(stringResource(R.string.series_draft)) })
+                if (method == InputMethod.Keyboard) {
+                    KeyboardScoreEntry(text, ::editText, editable) { values ->
+                        if (submission == null && text.isNotBlank()) {
+                            submission = drafts.beginScores(trainingId, seriesId, values)
+                        }
+                    }
+                } else {
+                    OutlinedTextField(text, ::editText, enabled = editable, label = {
+                        Text(stringResource(R.string.series_draft))
+                    })
+                }
+                if (submitFailed) {
+                    Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { retry++ }) { Text(stringResource(R.string.scores_retry)) }
+                }
+                if (results.isNotEmpty()) {
+                    Text(stringResource(R.string.scores_saved, results.size), style = MaterialTheme.typography.labelLarge)
+                    Text(results.joinToString(" · ") { it.value.replace('.', ',') })
+                }
             }
         },
         confirmButton = {

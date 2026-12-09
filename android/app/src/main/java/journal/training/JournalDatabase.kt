@@ -64,6 +64,41 @@ abstract class JournalDao {
     @Query("SELECT COUNT(*) FROM results WHERE seriesId = :seriesId")
     abstract fun observeResultCount(seriesId: String): Flow<Int>
 
+    @Query("SELECT * FROM results WHERE seriesId = :seriesId ORDER BY position")
+    abstract fun observeResults(seriesId: String): Flow<List<ResultRow>>
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM results WHERE seriesId = :seriesId")
+    protected abstract suspend fun nextResultPosition(seriesId: String): Int
+
+    @Query("SELECT * FROM results WHERE id = :id")
+    protected abstract suspend fun resultById(id: String): ResultRow?
+
+    suspend fun appendResults(seriesId: String, values: List<String>): List<ResultRow> =
+        appendSubmission(seriesId, values, UUID.randomUUID().toString())
+
+    // The operation ID survives retries, including a process restart after the Room commit.
+    @Transaction
+    open suspend fun appendSubmission(seriesId: String, values: List<String>, operationId: String): List<ResultRow> {
+        require(values.isNotEmpty())
+        val canonical = values.map { requireNotNull(parseScore(it)) }
+        val firstId = "$operationId/0"
+        if (resultById(firstId) != null) {
+            return canonical.mapIndexed { index, value ->
+                checkNotNull(resultById("$operationId/$index")).also {
+                    check(it.seriesId == seriesId && it.value == value)
+                }
+            }
+        }
+        val firstPosition = nextResultPosition(seriesId)
+        val rows = canonical.mapIndexed { index, value ->
+            ResultRow("$operationId/$index", seriesId, firstPosition + index, value)
+        }
+        insertResults(rows)
+        return rows
+    }
+
+    @Insert protected abstract suspend fun insertResults(rows: List<ResultRow>)
+
     @Insert abstract suspend fun insertResult(row: ResultRow)
     @Insert abstract suspend fun insertAttachment(row: AttachmentRow)
     @Insert abstract suspend fun insertMark(row: MarkRow)

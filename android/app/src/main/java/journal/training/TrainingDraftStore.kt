@@ -3,7 +3,9 @@ package journal.training
 import android.content.Context
 import android.content.SharedPreferences
 import android.widget.Toast
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.UUID
 
 /** Small, private editing buffers. Saved cards and their completed status belong to Room. */
 internal class TrainingDraftStore(context: Context) {
@@ -51,6 +53,26 @@ internal class TrainingDraftStore(context: Context) {
 
     fun putSeriesValue(trainingId: String, key: String, value: String?): Boolean {
         return buffers.edit().putString("series/$trainingId/$key", value).persist()
+    }
+
+    data class ScoreSubmission(val id: String, val values: List<String>)
+
+    fun pendingScores(trainingId: String, seriesId: String): ScoreSubmission? {
+        val raw = seriesValue(trainingId, "$seriesId/submission") ?: return null
+        val json = JSONObject(raw)
+        val values = json.getJSONArray("values")
+        return ScoreSubmission(json.getString("id"), List(values.length()) { values.getString(it) })
+    }
+
+    fun beginScores(trainingId: String, seriesId: String, values: List<String>): ScoreSubmission? {
+        val submission = ScoreSubmission(UUID.randomUUID().toString(), values)
+        val json = JSONObject().put("id", submission.id).put("values", JSONArray(values))
+        return submission.takeIf { putSeriesValue(trainingId, "$seriesId/submission", json.toString()) }
+    }
+
+    fun finishScores(trainingId: String, seriesId: String): Boolean {
+        val prefix = "series/$trainingId/$seriesId"
+        return buffers.edit().remove("$prefix/submission").remove("$prefix/input").persist()
     }
 
     fun clearSeries(trainingId: String, seriesId: String): Boolean {
