@@ -150,9 +150,11 @@ class JournalAccessibilityTest {
     }
 
     private fun click(label: String, scroll: Boolean = false) {
-        val node = awaitNode(label, scroll)
-        val target = generateSequence(node) { it.parent }.first { it.isClickable }
-        assertTrue("Недоступно действие «$label», enabled=${target.isEnabled}", target.isEnabled && target.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        val target = awaitNode(label, scroll) { node ->
+            generateSequence(node) { it.parent }.firstOrNull { it.isClickable }?.isEnabled == true
+        }
+        val button = generateSequence(target) { it.parent }.first { it.isClickable }
+        assertTrue("Недоступно действие «$label»", button.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         instrumentation.waitForIdleSync()
     }
 
@@ -168,13 +170,18 @@ class JournalAccessibilityTest {
     private fun matches(node: AccessibilityNodeInfo, label: String) =
         node.text?.lines()?.contains(label) == true || node.contentDescription?.lines()?.contains(label) == true
 
-    private fun awaitNode(label: String, scroll: Boolean = false): AccessibilityNodeInfo {
+    private fun awaitNode(
+        label: String,
+        scroll: Boolean = false,
+        ready: (AccessibilityNodeInfo) -> Boolean = { true },
+    ): AccessibilityNodeInfo {
         val deadline = SystemClock.uptimeMillis() + 10_000
         var next = SystemClock.uptimeMillis() + 650
         while (SystemClock.uptimeMillis() < deadline) {
             val tree = nodes()
-            tree.firstOrNull { it.isVisibleToUser && matches(it, label) }?.let { return it }
-            if (scroll && SystemClock.uptimeMillis() >= next) {
+            val visible = tree.firstOrNull { it.isVisibleToUser && matches(it, label) }
+            if (visible != null && ready(visible)) return visible
+            if (visible == null && scroll && SystemClock.uptimeMillis() >= next) {
                 tree.filter { it.isScrollable }.any { it.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }
                 next = SystemClock.uptimeMillis() + 650
             }
