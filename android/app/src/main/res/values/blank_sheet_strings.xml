@@ -1,3 +1,5 @@
 <resources>
-    <string name="sheet_open">Открыть чистый лист</string>
+    <string name="sheet_first_entry">Коснитесь листа, чтобы добавить отметку. Чтобы переместить её, потяните пальцем.</string>
+    <string name="sheet_open">Развернуть лист</string>
+    <string name="temporary_photo_missing">Фотография недоступна. Отметки показаны на чистом листе.</string>
 </resources>

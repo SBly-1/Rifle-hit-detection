@@ -76,7 +76,13 @@ abstract class JournalDao : ImportQueries() {
     abstract fun observeSeries(trainingId: String): Flow<List<SeriesRow>>
 
     @Transaction
-    @Query("SELECT * FROM series WHERE trainingId = :trainingId ORDER BY position")
+    @Query("""
+        SELECT s.*, COUNT(CASE WHEN m.page = 'Sheet' THEN 1 END) AS sheetEntries,
+               COUNT(CASE WHEN m.page = 'Photo' THEN 1 END) AS photoEntries
+        FROM series AS s LEFT JOIN marks AS m ON m.seriesId = s.id
+        WHERE s.trainingId = :trainingId
+        GROUP BY s.id ORDER BY s.position
+    """)
     abstract fun observeSeriesWithScores(trainingId: String): Flow<List<SeriesWithScores>>
 
     @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM series WHERE trainingId = :trainingId")

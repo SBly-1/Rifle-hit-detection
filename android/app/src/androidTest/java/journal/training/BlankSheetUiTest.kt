@@ -6,12 +6,22 @@ import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.room.Room
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -76,13 +86,59 @@ class BlankSheetUiTest {
         }
     }
 
+    @Test
+    fun inlineSheetAndMissingTemporaryPhotoUseTheSameNotes() {
+        val database = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        try {
+            val dao = database.journalDao()
+            val series = runBlocking {
+                dao.insertTraining(TrainingRow("t", "2026-12-09", "Лист"))
+                dao.addSeries("t", null)
+            }
+            val used = AtomicInteger()
+            val evicted = File(context.cacheDir, "absent-${UUID.randomUUID()}.photo")
+            fun marks() = runBlocking { dao.observeMarks(series, MarkPage.Sheet).first() }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity -> activity.setContent { MaterialTheme {
+                    var temporary by remember { mutableStateOf(false) }
+                    if (temporary) {
+                        MarkEditorDialog(dao, series, file = evicted, page = MarkPage.Sheet, onClose = { temporary = false })
+                    } else {
+                        // This standalone fixture scrolls just like the normal input panel.
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            BlankSheetEntry(dao, series, onInputUsed = { used.incrementAndGet() }, onDone = { temporary = true })
+                        }
+                    }
+                } } }
+                waitFor("встроенный лист") { find(context.getString(R.string.photo_blank)) != null }
+                tapSheet(.25f, .5f)
+                waitFor("запись встроенной отметки") { marks().size == 1 && used.get() == 1 }
+                val original = marks().single()
+                click(context.getString(R.string.confirm_mark_page))
+                waitFor("временное фото недоступно") { find(context.getString(R.string.temporary_photo_missing)) != null }
+                tapSheet(.8f, .5f)
+                waitFor("вторая отметка листа") { marks().size == 2 }
+                assertEquals(original, marks().first())
+                assertTrue(runBlocking { dao.observeMarks(series, MarkPage.Photo).first().isEmpty() })
+                assertNull(runBlocking { dao.attachment(series) })
+            }
+        } finally { database.close() }
+    }
+
     private fun withEditor(dao: JournalDao, series: String, check: () -> Unit) {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 activity.setContent { MaterialTheme { BlankSheetEntry(dao, series) } }
             }
+            val stored = runBlocking { dao.observeMarks(series, MarkPage.Sheet).first().size }
+            val loaded = context.getString(R.string.mark_page_counts, stored, 0)
             click(context.getString(R.string.sheet_open))
-            waitFor("открытие чистого листа") { find(context.getString(R.string.photo_blank)) != null }
+            // Both the inline preview and the dialog expose the sheet label. Only the dialog
+            // has the back button; its counts appear once Room has enabled the gesture layer.
+            waitFor("полноэкранный лист готов к вводу") {
+                find(context.getString(R.string.back_to_training_series)) != null && find(loaded) != null &&
+                    find(context.getString(R.string.photo_blank)) != null
+            }
             check()
         }
     }

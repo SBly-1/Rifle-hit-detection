@@ -43,6 +43,16 @@ class PhotoGeometryTest {
         assertEquals(normalized.y, roundtrip.y, .0001f)
     }
 
+    @Test fun temporaryImageFitsSquareSheetWithoutStretchingTheNotes() {
+        val sheet = PhotoFrame(left = 20f, top = 40f, width = 400f, height = 400f)
+        val wide = sheet.containing(IntSize(1600, 800))
+        val tall = sheet.containing(IntSize(800, 1600))
+        assertEquals(PhotoFrame(20f, 140f, 400f, 200f), wide)
+        assertEquals(PhotoFrame(120f, 40f, 200f, 400f), tall)
+        assertEquals(Offset(1f, .25f), sheet.toSheet(wide.toScreen(Offset(1f, 0f))))
+        assertEquals(Offset(.25f, 1f), sheet.toSheet(tall.toScreen(Offset(0f, 1f))))
+    }
+
     @Test fun decoderHonorsAllExifOrientationsAndSamplesLargeImages() {
         val dir = InstrumentationRegistry.getInstrumentation().targetContext.cacheDir
         val file = File.createTempFile("photo-exif-", ".jpg", dir)

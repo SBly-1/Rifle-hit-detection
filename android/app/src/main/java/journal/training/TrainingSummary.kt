@@ -26,6 +26,8 @@ data class SeriesWithScores(
     val scores: List<String>,
     @Relation(parentColumn = "id", entityColumn = "seriesId")
     val photo: AttachmentRow?,
+    val sheetEntries: Int,
+    val photoEntries: Int,
 )
 
 internal data class TrainingTotals(val count: Int, val sum: BigDecimal, val average: BigDecimal?)

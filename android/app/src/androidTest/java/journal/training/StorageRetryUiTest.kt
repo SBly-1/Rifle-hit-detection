@@ -34,9 +34,9 @@ class StorageRetryUiTest {
     private val context = instrumentation.targetContext
 
     @Test
-    fun retryStoresOriginalPhotoOnceWithoutReopeningPicker(): Unit = runBlocking {
+    fun retryOpensTemporaryBackgroundOnceAndClosingRemovesTheFile(): Unit = runBlocking {
         val root = File(context.cacheDir, "photo-retry-${UUID.randomUUID()}").apply { check(mkdir()) }
-        val destination = File(root, "series-photos").apply { check(createNewFile()) }
+        val destination = File(root, "series-camera").apply { check(createNewFile()) }
         val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
         try {
             val source = File(root, "source.png")
@@ -45,6 +45,7 @@ class StorageRetryUiTest {
                 source.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             } finally { bitmap.recycle() }
             val launches = AtomicInteger()
+            val used = AtomicInteger()
             val picker = object : ActivityResultRegistryOwner {
                 override val activityResultRegistry = object : ActivityResultRegistry() {
                     override fun <I, O> onLaunch(requestCode: Int, contract: ActivityResultContract<I, O>,
@@ -58,12 +59,14 @@ class StorageRetryUiTest {
             val dao = db.journalDao()
             dao.insertTraining(TrainingRow("card", "2026-12-09", "Тест"))
             val series = dao.addSeries("card", null)
+            dao.addMark(series, MarkPage.Sheet, .2, .8)
+            val existingMarks = dao.marks(series)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
-                    val files = object : ContextWrapper(activity) { override fun getFilesDir(): File = root }
+                    val files = object : ContextWrapper(activity) { override fun getCacheDir(): File = root }
                     activity.setContent {
                         CompositionLocalProvider(LocalContext provides files, LocalActivityResultRegistryOwner provides picker) {
-                            MaterialTheme { Column { PhotoAttachment(dao, series) } }
+                            MaterialTheme { Column { PhotoAttachment(dao, series, onInputUsed = { used.incrementAndGet() }) } }
                         }
                     }
                 }
@@ -71,14 +74,19 @@ class StorageRetryUiTest {
                 label(R.string.photo_import_failed)
                 label(R.string.photo_retry_save)
                 assertEquals(1, launches.get())
+                assertEquals(0, used.get())
                 assertNull(dao.attachment(series))
                 assertTrue(destination.delete())
                 click(R.string.photo_retry_save)
-                label(R.string.photo_attached)
-                val attachment = requireNotNull(dao.attachment(series))
-                assertEquals(listOf(attachment.fileRef), dao.photoRefs())
-                assertEquals(listOf(attachment.fileRef), destination.list()!!.toList())
-                assertArrayEquals(source.readBytes(), SeriesPhotos(root).file(attachment).readBytes())
+                label(R.string.back_to_training_series)
+                val image = destination.walkTopDown().filter { it.isFile }.single()
+                assertArrayEquals(source.readBytes(), image.readBytes())
+                assertEquals(1, used.get())
+                assertTrue(dao.photoRefs().isEmpty())
+                click(R.string.back_to_training_series)
+                label(R.string.photo_picker)
+                assertFalse(image.exists())
+                assertEquals(existingMarks, dao.marks(series))
                 assertEquals(1, launches.get())
             }
         } finally {

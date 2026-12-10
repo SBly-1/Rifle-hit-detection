@@ -110,7 +110,7 @@ internal data class ArchiveData(
                     when (field) {
                         "caretStart", "caretEnd" -> require(value is Int && value >= 0)
                         "separateInputs" -> require(value is Boolean)
-                        "method" -> require(value in setOf("Keyboard", "Cells", "Photo", "Sheet"))
+                        "method" -> require(InputMethod.entries.any { it.name == value })
                         "submission" -> {
                             val op = JSONObject(value as String); simpleId(op.string("id")); op.optional("cell")
                             val values = op.getJSONArray("values"); require(values.length() > 0)

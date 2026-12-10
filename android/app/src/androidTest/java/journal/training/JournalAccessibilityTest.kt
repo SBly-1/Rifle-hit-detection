@@ -76,6 +76,7 @@ class JournalAccessibilityTest {
                 dao.insertTraining(TrainingRow(training, "2025-03-16", "Баланс"))
                 dao.addSeries(training, null)
             }
+            drafts.putSeriesValue(training, "$series/method", InputMethod.Keyboard.name)
             withScreen({ SeriesInputDialog(dao, drafts, training, series, "Серия 1", onClose = {}) }, fontScale = 1f) {
                 fun enter(value: Int) = click(context.getString(R.string.pad_enter_value, value))
                 fun cell(index: Int, value: Int) = context.getString(R.string.pad_cell_value, index, value.toString())

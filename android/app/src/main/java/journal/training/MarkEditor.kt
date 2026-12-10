@@ -7,10 +7,13 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,11 +37,26 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import java.io.File
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
-internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, onClose: () -> Unit) {
-    val page = if (file == null) MarkPage.Sheet else MarkPage.Photo
+internal fun MarkEditorDialog(
+    dao: JournalDao, seriesId: String, file: File?,
+    page: MarkPage = if (file == null) MarkPage.Sheet else MarkPage.Photo,
+    onClose: () -> Unit,
+) {
+    MarkEditor(dao, seriesId, page, file, onClose = onClose)
+}
+
+@Composable
+internal fun MarkEditor(
+    dao: JournalDao, seriesId: String, page: MarkPage, file: File?,
+    modifier: Modifier = Modifier, embedded: Boolean = false, onExpand: () -> Unit = {},
+    onInputUsed: () -> Unit = {}, onDone: (() -> Unit)? = null, onClose: () -> Unit,
+) {
     val marks by remember(dao, seriesId, page) { dao.observeMarks(seriesId, page) }.collectAsState(initial = null)
     val scores by remember(dao, seriesId) { dao.observeResults(seriesId) }.collectAsState(initial = null)
     val undo by remember(dao, seriesId, page) { dao.observeMarkUndo(seriesId, page) }.collectAsState(initial = null)
@@ -54,9 +72,10 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
         if (busy) return
         busy = true
         failed = false
-        scope.launch {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                change()
+                // The user can switch from the inline sheet while a Room write is in flight.
+                withContext(NonCancellable) { change() }
             } catch (_: SQLiteException) {
                 failed = true
             } finally {
@@ -65,20 +84,26 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
         }
     }
 
-    fun move(id: String, x: Double, y: Double) = write { dao.moveMark(seriesId, page, id, x, y) }
+    fun move(id: String, x: Double, y: Double) = write {
+        dao.moveMark(seriesId, page, id, x, y)
+        onInputUsed()
+    }
 
-    PhotoEditorDialog(file = file, onClose = { if (!busy) onClose() }, overlay = { frame, editing ->
+    val overlay: @Composable (PhotoFrame, Boolean) -> Unit = { frame, editing ->
         MarkOverlay(
             frame = frame, rows = rows, selectedId = selected?.id,
             sliderPreview = sliderPreview.takeIf { editing },
             editable = editing && !busy && marks != null && sliderPreview == null,
+            scrollOnEmptyDrag = embedded,
             onSelect = { selectedId = it },
             onAdd = { point -> write {
                 selectedId = dao.addMark(seriesId, page, point.x.toDouble(), point.y.toDouble())
+                onInputUsed()
             } },
             onMove = { id, point -> selectedId = id; move(id, point.x.toDouble(), point.y.toDouble()) },
         )
-    }, controls = { editing ->
+    }
+    val controls: @Composable (Boolean) -> Unit = { editing ->
         scores?.let { values ->
             if (marks != null) Text(
                 stringResource(R.string.mark_page_counts, rows.size, values.size),
@@ -129,12 +154,33 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
                     onMove = { x, y -> move(row.id, x, y) },
                 )
             }
-            TextButton(onClick = onClose, enabled = !busy && marks != null && scores != null) {
-                Text(stringResource(R.string.confirm_mark_page))
+            if (!embedded) {
+                TextButton(onClick = onClose, enabled = !busy && marks != null && scores != null) {
+                    Text(stringResource(R.string.confirm_mark_page))
+                }
             }
         }
         if (failed) Text(stringResource(R.string.mark_write_error), color = MaterialTheme.colorScheme.error)
-    })
+    }
+    if (embedded) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.sheet_first_entry), style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            InlineSheet(overlay)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedButton(onClick = onExpand, enabled = !busy) { Text(stringResource(R.string.sheet_open)) }
+                if (onDone != null) {
+                    TextButton(onClick = onDone, enabled = !busy && marks != null && scores != null) {
+                        Text(stringResource(R.string.confirm_mark_page))
+                    }
+                }
+            }
+            controls(true)
+        }
+    } else {
+        PhotoEditorDialog(file = file, onClose = { if (!busy) onClose() },
+            fallbackToSheet = file != null && page == MarkPage.Sheet, overlay = overlay, controls = controls)
+    }
 }
 
 private fun MarkRow.point() = Offset(x.toFloat(), y.toFloat())
@@ -151,6 +197,7 @@ private fun MarkOverlay(
     selectedId: String?,
     sliderPreview: Offset?,
     editable: Boolean,
+    scrollOnEmptyDrag: Boolean,
     onSelect: (String) -> Unit,
     onAdd: (Offset) -> Unit,
     onMove: (String, Offset) -> Unit,
@@ -160,12 +207,13 @@ private fun MarkOverlay(
     val add by rememberUpdatedState(onAdd)
     val move by rememberUpdatedState(onMove)
     var preview by remember(frame, editable) { mutableStateOf<Pair<String, Offset>?>(null) }
-    val gestures = if (!editable) Modifier else Modifier.pointerInput(frame) {
+    val gestures = if (!editable) Modifier else Modifier.pointerInput(frame, scrollOnEmptyDrag) {
         awaitEachGesture {
             val down = awaitFirstDown()
             if (frame.toSheet(down.position) == null) return@awaitEachGesture
-            down.consume()
             val hit = nearestMark(frame, currentRows, down.position, 24.dp.toPx())
+            val reserveForScroll = scrollOnEmptyDrag && hit == null
+            if (!reserveForScroll) down.consume()
             var dragged = false
             try {
                 do {
@@ -187,7 +235,7 @@ private fun MarkOverlay(
                     } else if (dragged && hit != null) {
                         preview = hit.id to frame.clampToSheet(frame.toScreen(hit.point()) + delta)
                     }
-                    touch.consume()
+                    if (!reserveForScroll || !touch.pressed && !dragged) touch.consume()
                 } while (touch.pressed)
             } finally {
                 preview = null

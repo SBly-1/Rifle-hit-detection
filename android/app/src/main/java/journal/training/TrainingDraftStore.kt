@@ -19,7 +19,38 @@ internal class TrainingDraftStore(context: Context) {
         return saved
     }
 
+    // The device's recent input habits are independent of the exported training records.
+    private val preferences = app.getSharedPreferences("journal-input-preferences", Context.MODE_PRIVATE)
     fun backupValues(): Map<String, *> = buffers.all
+
+    private fun recentMethods(): List<Pair<String, InputMethod>> {
+        val list = JSONArray(preferences.getString("recent", "[]"))
+        return (0 until list.length()).mapNotNull { i ->
+            val row = list.optJSONArray(i) ?: return@mapNotNull null
+            InputMethod.entries.find { it.name == row.optString(1) }?.let { row.optString(0) to it }
+        }
+    }
+
+    fun inputMethod(trainingId: String, seriesId: String): InputMethod {
+        val saved = seriesValue(trainingId, "$seriesId/method")
+        InputMethod.entries.find { it.name == saved }?.let { return it }
+        // Most-used across distinct series. A tie goes to the most recently used method.
+        val counts = recentMethods().groupingBy { it.second }.eachCount()
+        return counts.maxByOrNull { it.value }?.key ?: InputMethod.Sheet
+    }
+
+    fun noteInputUsed(trainingId: String, seriesId: String, method: InputMethod) {
+        val recent = recentMethods()
+        // A pending edit can finish just after the user has switched to another tab.
+        if (seriesValue(trainingId, "$seriesId/method") == null &&
+            !putSeriesValue(trainingId, "$seriesId/method", method.name)) return
+        if (recent.firstOrNull() == (seriesId to method)) return
+        val list = JSONArray()
+        (listOf(seriesId to method) + recent.filter { it.first != seriesId }).take(12).forEach { (id, used) ->
+            list.put(JSONArray().put(id).put(used.name))
+        }
+        preferences.edit().putString("recent", list.toString()).persist()
+    }
 
     fun putCard(row: TrainingRow, startFirstSeries: Boolean = false): Boolean {
         val fields = JSONObject().put("title", row.title).put("date", row.date)

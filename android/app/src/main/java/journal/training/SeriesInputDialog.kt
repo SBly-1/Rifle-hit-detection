@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -25,8 +27,9 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private enum class InputMethod(val label: Int) {
-    Keyboard(R.string.mode_keyboard), Cells(R.string.mode_cells), Photo(R.string.mode_photo), Sheet(R.string.mode_sheet)
+internal enum class InputMethod(val label: Int) {
+    Sheet(R.string.mode_sheet), Camera(R.string.mode_camera), Photo(R.string.mode_photo),
+    Keyboard(R.string.mode_keyboard), Cells(R.string.mode_cells)
 }
 
 @Composable
@@ -39,17 +42,18 @@ internal fun SeriesInputDialog(
     onClose: () -> Unit,
 ) {
     var method by remember(seriesId) {
-        mutableStateOf(InputMethod.entries.find { it.name == drafts.seriesValue(trainingId, "$seriesId/method") }
-            ?: InputMethod.Keyboard)
+        mutableStateOf(drafts.inputMethod(trainingId, seriesId))
     }
     var input by remember(seriesId) {
-        drafts.prepareModeDrafts(trainingId, seriesId, method.name)
+        val previousMethod = drafts.seriesValue(trainingId, "$seriesId/method") ?: InputMethod.Keyboard.name
+        drafts.prepareModeDrafts(trainingId, seriesId, previousMethod)
         val old = drafts.seriesValue(trainingId, "$seriesId/input").orEmpty()
         val (start, end) = drafts.caret(trainingId, seriesId, old.length)
         mutableStateOf(TextFieldValue(old, TextRange(start, end)))
     }
     val text = input.text
-    val auxiliaryKey = "$seriesId/${method.name}/input"
+    val annotationMethod = if (method == InputMethod.Camera) InputMethod.Photo else method
+    val auxiliaryKey = "$seriesId/${annotationMethod.name}/input"
     var auxiliary by remember(seriesId, method) {
         mutableStateOf(drafts.seriesValue(trainingId, auxiliaryKey).orEmpty())
     }
@@ -105,6 +109,7 @@ internal fun SeriesInputDialog(
                 check(dao.replaceResult(seriesId, tap.cell, tap.score) == 1)
             }
             padFailed = !padQueue.acknowledge(tap)
+            if (!padFailed) drafts.noteInputUsed(trainingId, seriesId, InputMethod.Cells)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -147,6 +152,7 @@ internal fun SeriesInputDialog(
                 selectedId = nextCell
                 input = TextFieldValue()
                 submission = null
+                drafts.noteInputUsed(trainingId, seriesId, InputMethod.Keyboard)
             } else {
                 submitFailed = true
             }
@@ -172,18 +178,35 @@ internal fun SeriesInputDialog(
                         Text(label, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.headlineSmall)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                            .heightIn(min = maxHeight).padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(stringResource(R.string.input_mode), style = MaterialTheme.typography.titleMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.input_mode), Modifier.weight(1f),
+                            style = MaterialTheme.typography.labelLarge)
+                        Box {
+                            var choosing by remember(seriesId) { mutableStateOf(false) }
+                            TextButton(enabled = editable, onClick = { choosing = true }) {
+                                Text(stringResource(method.label))
+                                Icon(painterResource(R.drawable.ic_history_forward), null,
+                                    Modifier.size(20.dp).rotate(90f))
+                            }
+                            DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
                                 InputMethod.entries.forEach { option ->
-                                    FilterChip(selected = method == option, enabled = editable, onClick = {
-                                        if (drafts.putSeriesValue(trainingId, "$seriesId/method", option.name)) method = option
-                                    }, label = { Text(stringResource(option.label)) })
+                                    DropdownMenuItem(text = { Text(stringResource(option.label)) },
+                                        modifier = Modifier.semantics { selected = method == option },
+                                        trailingIcon = { if (option == method) SelectedCheck() },
+                                        onClick = {
+                                            if (drafts.putSeriesValue(trainingId, "$seriesId/method", option.name)) method = option
+                                            choosing = false
+                                        })
                                 }
                             }
+                        }
+                    }
+                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                        val scroll = androidx.compose.runtime.key(method) { rememberScrollState() }
+                        Column(Modifier.fillMaxWidth().verticalScroll(scroll)
+                            .heightIn(min = maxHeight).padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (method == InputMethod.Keyboard) {
                                 ResultCells(results, activeCell()) { if (editable) selectCell(it) }
                                 KeyboardScoreEntry(input, ::editText, editable, activeCell() != null) { values ->
@@ -207,8 +230,12 @@ internal fun SeriesInputDialog(
                                 NumberPad(::enterScore)
                             } else {
                                 when (method) {
-                                    InputMethod.Photo -> PhotoAttachment(dao, seriesId)
-                                    InputMethod.Sheet -> BlankSheetEntry(dao, seriesId)
+                                    InputMethod.Photo, InputMethod.Camera -> PhotoAttachment(dao, seriesId,
+                                        useCamera = method == InputMethod.Camera,
+                                        onInputUsed = { drafts.noteInputUsed(trainingId, seriesId, method) })
+                                    InputMethod.Sheet -> BlankSheetEntry(dao, seriesId,
+                                        onInputUsed = { drafts.noteInputUsed(trainingId, seriesId, InputMethod.Sheet) },
+                                        onDone = onClose)
                                     else -> Unit
                                 }
                                 OutlinedTextField(auxiliary, { value ->

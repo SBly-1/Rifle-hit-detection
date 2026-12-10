@@ -65,8 +65,9 @@ internal fun PhotoEditorDialog(
     onClose: () -> Unit,
     overlay: @Composable (PhotoFrame, Boolean) -> Unit = { _, _ -> },
     controls: @Composable (Boolean) -> Unit = {},
+    fallbackToSheet: Boolean = false,
 ) {
-    var editing by rememberSaveable(file?.path) { mutableStateOf(file == null) }
+    var editing by rememberSaveable(file?.path) { mutableStateOf(file == null || fallbackToSheet) }
     var view by rememberSaveable(file?.path, stateSaver = viewSaver) { mutableStateOf(PhotoView()) }
     var retry by remember { mutableIntStateOf(0) }
     var loading by remember(file, retry) { mutableStateOf(file != null) }
@@ -75,7 +76,13 @@ internal fun PhotoEditorDialog(
         loading = false
     }
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    val source = if (file == null) IntSize(1, 1) else photo?.sourceSize
+    val squareSheet = file == null || fallbackToSheet
+    val showSheet = file == null || (fallbackToSheet && !loading && photo == null)
+    val source = when {
+        loading -> null
+        squareSheet -> IntSize(1, 1)
+        else -> photo?.sourceSize
+    }
     val enabled = source != null && viewport.width > 0 && viewport.height > 0
     fun zoomBy(factor: Float) {
         if (source != null && enabled) {
@@ -97,7 +104,7 @@ internal fun PhotoEditorDialog(
                 ResponsivePhotoWorkspace(
                     viewport = { viewportModifier ->
                         val background = MaterialTheme.colorScheme.surfaceContainerHighest
-                        val gesture = if (!editing && enabled && source != null) {
+                        val gesture = if (!editing && enabled) {
                             Modifier.pointerInput(source, viewport) {
                                 detectTransformGestures { centroid, pan, scale, _ ->
                                     view = view.transform(source, viewport, centroid, pan, scale)
@@ -106,17 +113,18 @@ internal fun PhotoEditorDialog(
                         } else Modifier
                         Box(viewportModifier.clipToBounds().background(background)
                             .onSizeChanged { viewport = it }.then(gesture)) {
-                            if (enabled && source != null) {
+                            if (enabled) {
                                 val frame = view.frame(source, viewport)
                                 val image = remember(photo) { photo?.bitmap?.asImageBitmap() }
-                                val description = stringResource(if (file == null) R.string.photo_blank else R.string.series_photo)
+                                // Temporary images sit on the same square page as the saved notes.
+                                val imageFrame = if (squareSheet) photo?.let { frame.containing(it.sourceSize) } ?: frame else frame
+                                val description = stringResource(if (showSheet) R.string.photo_blank else R.string.series_photo)
                                 Canvas(Modifier.fillMaxSize().semantics { contentDescription = description }) {
-                                    if (image == null) {
-                                        drawRect(Color.White, Offset(frame.left, frame.top), Size(frame.width, frame.height))
-                                    } else {
+                                    if (squareSheet) drawRect(Color.White, Offset(frame.left, frame.top), Size(frame.width, frame.height))
+                                    if (image != null) {
                                         withTransform({
-                                            translate(frame.left, frame.top)
-                                            scale(frame.width / image.width, frame.height / image.height, pivot = Offset.Zero)
+                                            translate(imageFrame.left, imageFrame.top)
+                                            scale(imageFrame.width / image.width, imageFrame.height / image.height, pivot = Offset.Zero)
                                         }) { drawImage(image) }
                                     }
                                 }
@@ -132,6 +140,9 @@ internal fun PhotoEditorDialog(
                         }
                     },
                     tools = {
+                        if (file != null && showSheet) {
+                            Text(stringResource(R.string.temporary_photo_missing), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceEvenly) {
                             val out = stringResource(R.string.photo_zoom_out)
@@ -150,6 +161,13 @@ internal fun PhotoEditorDialog(
             }
         }
     }
+}
+
+internal fun PhotoFrame.containing(image: IntSize): PhotoFrame {
+    val scale = minOf(width / image.width, height / image.height)
+    val imageWidth = image.width * scale
+    val imageHeight = image.height * scale
+    return PhotoFrame(left + (width - imageWidth) / 2, top + (height - imageHeight) / 2, imageWidth, imageHeight)
 }
 
 /** Keep the image and the editor usable together, including short windows and large text. */
