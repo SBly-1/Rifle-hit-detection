@@ -9,12 +9,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -45,7 +49,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 internal data class HistoryFilter(val day: LocalDate? = null, val month: YearMonth? = null, val query: String = "") {
-    val active: Boolean get() = day != null || month != null || query.isNotEmpty()
+    val active: Boolean get() = day != null || month != null || query.isNotBlank()
 
     fun matches(row: TrainingRow): Boolean {
         val date = LocalDate.parse(row.date)
@@ -84,6 +88,19 @@ internal fun HistoryControls(filter: HistoryFilter, onChange: (HistoryFilter) ->
                 value = filter.query, onValueChange = { onChange(filter.copy(query = it)) },
                 label = { Text(stringResource(R.string.history_search)) }, singleLine = true,
                 leadingIcon = { Icon(painterResource(R.drawable.ic_history_search), null, Modifier.size(19.dp)) },
+                trailingIcon = if (filter.query.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { onChange(filter.copy(query = "")) }) {
+                            Icon(
+                                painterResource(R.drawable.ic_history_clear),
+                                stringResource(R.string.history_clear_search),
+                                Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                } else null,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
                 shape = MaterialTheme.shapes.large, modifier = Modifier.weight(1f),
             )
             FilledTonalIconButton(onClick = { focusManager.clearFocus(); calendarOpen = true }) {

@@ -70,6 +70,17 @@ class HistoryFilterUiTest {
                 })
                 scenario.recreate()
                 waitFor("восстановленный журнал с фильтрами") { filteredListVisible() }
+                val clearSearch = context.getString(R.string.history_clear_search)
+                waitFor("счётчик отфильтрованных тренировок") {
+                    byLabel(context.getString(R.string.history_results_count, 1)) != null
+                }
+                click(clearSearch)
+                waitFor("запрос очищен, выбранный день сохранён") {
+                    byLabel(clearSearch) == null && byLabel(dayButton) != null && byLabel(newTitle) != null
+                }
+                assertNull(byLabel(oldTitle))
+                // Restore the query so month selection and the full reset still exercise both filters.
+                setText(token)
                 click(dayButton)
                 click(context.getString(R.string.history_choose_month))
                 waitFor(oldTitle) { byLabel(oldTitle) != null }
