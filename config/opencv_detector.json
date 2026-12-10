@@ -1,0 +1,21 @@
+{
+  "method": "opencv_color_components_v1",
+  "pellet_diameter_mm": 4.5,
+  "chroma_delta": 8.0,
+  "brightness_delta": 45.0,
+  "neutral_chroma_margin": 5.0,
+  "black_boundary_guard_mm": 0.65,
+  "paper_margin_mm": 0.5,
+  "component_border_guard_mm": 0.2,
+  "opening_radius_mm": 0.35,
+  "closing_radius_mm": 0.15,
+  "min_component_area_mm2": 4.0,
+  "min_peak_radius_mm": 1.1,
+  "peak_neighborhood_mm": 1.5,
+  "peak_separation_diameters": 0.65,
+  "max_peak_radius_diameters": 0.7,
+  "single_region_area_factor": 1.2,
+  "single_region_extent_diameters": 1.25,
+  "max_region_area_mm2": 100.0,
+  "evaluation_tolerance_mm": 1.0
+}

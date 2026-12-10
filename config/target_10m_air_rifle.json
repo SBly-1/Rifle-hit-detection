@@ -1,0 +1,30 @@
+{
+  "name": "ISSF 10m Air Rifle",
+  "distance_m": 10.0,
+  "ring_diameters_mm": {
+    "1": 45.5,
+    "2": 40.5,
+    "3": 35.5,
+    "4": 30.5,
+    "5": 25.5,
+    "6": 20.5,
+    "7": 15.5,
+    "8": 10.5,
+    "9": 5.5,
+    "10": 0.5
+  },
+  "black_diameter_mm": 30.5,
+  "paper_size_mm": null,
+  "scale_reference": "standard_ring_geometry",
+  "print_geometry_confirmation": {
+    "source": "user",
+    "date": "2026-11-03",
+    "statement": "Printed target circle conforms to the standard dimensions."
+  },
+  "standard": {
+    "organization": "ISSF",
+    "rule": "6.3.4.3",
+    "edition": "2025, third print 10/2026, effective 2026-10-19",
+    "url": "https://backoffice.issf-sports.org/getfile.aspx?file=ISSF-Rule-Book-2026-Edition-2025-Third-Print-10-2026-Effective-19-October-2026.pdf&inst=455&mod=docf&pane=1"
+  }
+}
