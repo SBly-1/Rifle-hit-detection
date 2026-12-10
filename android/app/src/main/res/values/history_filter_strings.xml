@@ -1,0 +1,15 @@
+<resources>
+    <string name="history_search">Найти тренировку</string>
+    <string name="history_calendar">Календарь</string>
+    <string name="history_filter_day">День %1$s</string>
+    <string name="history_filter_month">Месяц %1$s</string>
+    <string name="history_reset">Сбросить фильтры</string>
+    <string name="history_choose_day">Выбрать день</string>
+    <string name="history_choose_month">Весь месяц</string>
+    <string name="history_no_matches">По выбранным условиям тренировок нет</string>
+    <string name="compact_calendar_previous">Предыдущий месяц</string>
+    <string name="compact_calendar_next">Следующий месяц</string>
+    <string name="compact_calendar_year">Выбрать год</string>
+    <string name="compact_calendar_change_year">%1$s. Выбрать год</string>
+    <string name="compact_calendar_year_range">От %1$d до %2$d</string>
+</resources>

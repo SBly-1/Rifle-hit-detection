@@ -1,0 +1,6 @@
+<resources>
+    <string name="backup_export">Экспортировать резервную копию</string>
+    <string name="backup_writing">Сохраняем резервную копию…</string>
+    <string name="backup_written">Резервная копия сохранена</string>
+    <string name="backup_failed">Не удалось сохранить резервную копию целиком. Проверьте вложения, свободное место и доступ к выбранной папке.</string>
+</resources>

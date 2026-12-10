@@ -1,0 +1,19 @@
+<resources>
+    <string name="period_progress">Прогресс за период</string>
+    <string name="back_to_progress">К прогрессу за период</string>
+    <string name="progress_week">Неделя</string>
+    <string name="progress_month">Месяц</string>
+    <string name="progress_dates">%1$s — %2$s</string>
+    <string name="progress_previous">Раньше</string>
+    <string name="progress_next">Позже</string>
+    <string name="progress_counts">Завершённых тренировок: %1$d · Тренировочных дней: %2$d</string>
+    <string name="progress_scores">История оценок · 0–10</string>
+    <string name="progress_exercise">Упражнение: %1$s</string>
+    <string name="progress_no_trainings">За этот период нет завершённых тренировок.</string>
+    <string name="progress_no_scores">За этот период у выбранного упражнения нет оценок.</string>
+    <string name="progress_score">Оценка %1$s</string>
+    <string name="progress_training_total">Завершено тренировок</string>
+    <string name="progress_active_days">Дней с тренировками</string>
+    <string name="progress_daily">Занятия по дням</string>
+    <string name="progress_day_count">%1$s, занятий: %2$d</string>
+</resources>

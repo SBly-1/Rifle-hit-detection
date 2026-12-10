@@ -1,0 +1,10 @@
+<resources>
+    <string name="delete_training_action">Удалить тренировку</string>
+    <string name="delete_training_question">Удалить тренировку?</string>
+    <string name="delete_training_details">«%1$s» за %2$s и все её серии будут удалены.</string>
+    <string name="delete_training_confirm">Удалить</string>
+    <string name="delete_training_cancel">Отмена</string>
+    <string name="delete_training_error">Не удалось удалить тренировку. Повторите попытку.</string>
+    <string name="delete_training_untitled">Без названия</string>
+    <string name="retry_training_deletion">Повторить удаление</string>
+</resources>

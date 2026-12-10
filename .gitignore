@@ -9,6 +9,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
+/.vscode/settings.json
 
 # Photos, model weights, and generated results
 /data/
@@ -16,3 +17,10 @@ __pycache__/
 /outputs/
 /runs/
 /mlruns/
+
+# Local Office copies and revision report for the presentation with source photos
+/docs/article_opencv.docx
+/docs/presentation/Выступление_и_ответы.docx
+/docs/presentation/Распознавание_попаданий_доработанная.pptx
+/docs/presentation/revision.json
+~$*

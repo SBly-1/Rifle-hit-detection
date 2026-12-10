@@ -1,0 +1,7 @@
+<resources>
+    <string name="pad_cell_value">Ячейка %1$d, значение %2$s</string>
+    <string name="pad_cell_number">№%1$d</string>
+    <string name="pad_new_cell">Новая ячейка</string>
+    <string name="pad_enter_value">Ввести %1$d</string>
+    <string name="pad_write_failed">Не удалось записать значение. Выбери ячейку и повтори ввод.</string>
+</resources>

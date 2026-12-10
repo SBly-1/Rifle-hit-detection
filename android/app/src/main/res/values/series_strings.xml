@@ -1,0 +1,12 @@
+<resources>
+    <string name="series_heading">Серии</string>
+    <string name="series_number">Серия %1$d</string>
+    <string name="series_count">Записей: %1$d</string>
+    <string name="series_rename">Переименовать</string>
+    <string name="series_remove">Удалить</string>
+    <string name="series_save">Сохранить</string>
+    <string name="series_cancel">Отмена</string>
+    <string name="series_remove_question">Удалить «%1$s»?</string>
+    <string name="series_remove_details">Все записи этой серии будут удалены.</string>
+    <string name="series_write_error">Изменения не сохранены. Повторите действие.</string>
+</resources>

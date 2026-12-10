@@ -1,0 +1,12 @@
+<resources>
+    <string name="photo_open">Открыть фото</string>
+    <string name="back_to_training_series">К серии</string>
+    <string name="photo_view_mode">Просмотр</string>
+    <string name="photo_edit_mode">Разметка</string>
+    <string name="photo_fit">Вписать</string>
+    <string name="photo_zoom_in">Увеличить</string>
+    <string name="photo_zoom_out">Уменьшить</string>
+    <string name="photo_read_error">Не удалось прочитать фото</string>
+    <string name="photo_retry">Повторить</string>
+    <string name="photo_blank">Чистый лист</string>
+</resources>

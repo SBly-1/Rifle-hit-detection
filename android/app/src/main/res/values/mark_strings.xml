@@ -1,0 +1,7 @@
+<resources>
+    <string name="mark_count">Отметок: %1$d</string>
+    <string name="mark_number">Отметка %1$d</string>
+    <string name="mark_delete">Удалить</string>
+    <string name="mark_undo">Отменить</string>
+    <string name="mark_write_error">Изменения отметок не сохранены. Повторите действие.</string>
+</resources>

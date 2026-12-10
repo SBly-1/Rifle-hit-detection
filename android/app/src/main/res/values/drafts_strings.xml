@@ -1,0 +1,14 @@
+<resources>
+    <string name="training_draft">Черновик</string>
+    <string name="training_completed">Завершена</string>
+    <string name="training_untitled">Без названия</string>
+    <string name="finish_training">Завершить тренировку</string>
+    <string name="series_draft">Черновик ввода</string>
+    <string name="series_continue">Продолжить серию</string>
+    <string name="input_mode">Способ ввода</string>
+    <string name="mode_keyboard">Клавиатура</string>
+    <string name="mode_cells">Ячейки</string>
+    <string name="mode_photo">Фото</string>
+    <string name="mode_sheet">Чистый лист</string>
+    <string name="draft_write_failed">Не удалось записать черновик на устройство. Проверьте свободное место и повторите действие.</string>
+</resources>

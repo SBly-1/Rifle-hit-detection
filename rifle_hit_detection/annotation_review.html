@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ручная проверка попаданий</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#172230;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1440px;margin:auto;padding:24px}h1{font-size:25px;margin:0 0 6px}p{margin:6px 0 12px}.muted{color:#546575}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+button,select,input[type=number],textarea{font:inherit;padding:8px 10px;border:1px solid #b9c7d4;border-radius:7px;background:white;color:inherit}
+button{cursor:pointer}button:hover{border-color:#0673ce}button:disabled{opacity:.5;cursor:default}.primary{background:#096fbd;color:white;border-color:#096fbd}
+.active{background:#e5f3ff;border:2px solid #096fbd}.layout{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:18px}
+.panel{background:white;border:1px solid #dce3ea;border-radius:10px;padding:16px}aside.panel{max-height:85vh;overflow:auto}
+.stage{overflow:auto;max-height:75vh;background:#e5eaf0;padding:10px;border-radius:6px}
+canvas{display:block;max-width:none;touch-action:none;outline-offset:3px;cursor:grab}.hits{display:grid;gap:8px;margin:10px 0 15px}
+.hit{text-align:left}.hit.selected{border:2px solid #096fbd;background:#eaf5ff;padding:7px 9px}.coordinate{display:grid;grid-template-columns:72px 1fr;align-items:center;gap:8px;margin:8px 0}
+input[type=number]{width:100%}textarea{width:100%;min-height:90px;resize:vertical}.reviewed{display:block;margin:14px 0;padding:12px;background:#f0f7ec;border-radius:7px}
+.small{font-size:13px}.tags{display:grid;gap:6px;margin:10px 0}#message{color:#17633d}.warning{color:#915000}.legend{display:flex;flex-wrap:wrap;gap:14px}.blue{color:#006ab8}.purple{color:#9c26b0}.orange{color:#a86600}
+@media(max-width:950px){.layout{grid-template-columns:1fr}aside.panel{max-height:none}main{padding:14px}}
+</style>
+<main>
+<h1>Ручная проверка попаданий</h1>
+<p class="muted"><span id="annotation-status"></span> Круг — диаметр пули 4,50 мм, красная точка — центр.</p>
+<div class="toolbar">
+  <button id="previous" aria-label="Предыдущая мишень">←</button><select id="target" aria-label="Мишень"></select><button id="next" aria-label="Следующая мишень">→</button>
+  <label>Область <select id="area"><option value="center">Центр мишени</option><option value="full">Весь лист</option></select></label>
+  <label>Масштаб <select id="zoom"><option value="1">По ширине</option><option value="1.5">×1,5</option><option value="2">×2</option><option value="3">×3</option></select></label>
+  <button class="primary" id="save">Скачать всю разметку JSON</button><button id="load">Загрузить JSON</button><input id="import" type="file" accept=".json,application/json" hidden>
+</div>
+<div class="toolbar">
+  <button id="add">Добавить попадание</button><button id="remove">Удалить выбранное</button><button id="undo">Отменить изменение</button>
+  <label><input id="show-manual" type="checkbox" checked> Мои метки</label>
+  <label><input id="show-model" type="checkbox"> Прогноз OpenCV</label>
+  <label>Заливка <input id="opacity" type="range" min="0" max="35" value="18" aria-label="Прозрачность заливки"></label>
+</div>
+<p class="legend small"><span class="blue">Сплошной синий — ручной центр</span><span class="orange">Оранжевый — приблизительный ручной центр</span><span class="purple">Фиолетовый пунктир — замороженный прогноз OpenCV</span></p>
+<div class="layout">
+  <section class="panel">
+    <p id="mode" class="small"></p>
+    <div class="stage" id="stage"><canvas id="canvas" tabindex="0" aria-label="Мишень: добавление и перемещение ручных кругов попаданий"></canvas></div>
+    <p class="small muted">Добавить: нажми «Добавить попадание», затем щёлкни по центру отверстия. Перемещать: перетаскивай круг. Стрелки — 1 пиксель, Shift + стрелка — 10; Delete — удалить выбранную точку. Два круга могут перекрываться.</p>
+  </section>
+  <aside class="panel">
+    <strong id="image-title"></strong><p id="progress" class="small muted"></p><div id="hits" class="hits"></div>
+    <strong id="point-title"></strong>
+    <label class="coordinate">X, px <input id="x" type="number" step="1"></label><label class="coordinate">Y, px <input id="y" type="number" step="1"></label>
+    <p id="millimeters" class="small"></p>
+    <label><input id="uncertain" type="checkbox"> Этот центр приблизительный</label><p><button id="reset">Вернуть исходное положение точки</button></p>
+    <hr>
+    <p id="expected" class="small"></p>
+    <label class="coordinate">Без центра <input id="unlocalized" type="number" min="0" step="1" aria-label="Число выстрелов, центры которых определить нельзя"></label>
+    <p class="small muted">Если отдельный центр по фото восстановить нельзя, укажи число таких выстрелов здесь.</p>
+    <label class="coordinate">Промахов <input id="misses" type="number" min="0" step="1" aria-label="Число подтверждённых промахов мимо листа"></label>
+    <p class="small muted">Только подтверждённые промахи мимо листа. При сомнении используй «Без центра».</p>
+    <p id="accounting" class="small warning"></p>
+    <label class="reviewed"><input id="reviewed" type="checkbox"> Мишень проверена</label>
+    <details><summary>Нюансы фото и заметки</summary><div id="tags" class="tags"></div><label>Что видно на фото<textarea id="notes" placeholder="Например: край отверстия закрыт бумагой; второй центр виден только приблизительно"></textarea></label></details>
+    <p class="small muted">Круг показывает размер пули. Волокна, разрывы и закрывающие отверстие фрагменты могут пересекать его границу. Номера меток не задают порядок выстрелов.</p>
+    <p id="message" class="small" role="status"></p><p id="storage" class="small muted"></p>
+  </aside>
+</div>
+</main>
+<script>
+'use strict';
+const original = __ANNOTATION_DATA__;
+const views = __ANNOTATION_VIEWS__;
+const TAGS = [['overlap','Слипшиеся попадания'],['paper_tear','Разрывы / бахрома'],['paper_flap','Отогнутый фрагмент закрывает отверстие'],['blur','Размытие'],['low_contrast','Низкий контраст'],['normalization_issue','Нюанс выравнивания'],['other','Другое']];
+function defaults(image) {
+  image.unlocalized_shots ??= 0; image.confirmed_misses ??= 0; image.tags ??= []; image.notes ??= '';
+  image.hits.forEach(hit => { hit.uncertain ??= false; });
+}
+original.images.forEach(defaults);
+let data = structuredClone(original), currentIndex = 0, selectedIndex = 0;
+let dragging = false, addMode = false, dragOffset = [0,0], history = [], saveTimer;
+const $ = id => document.getElementById(id), canvas = $('canvas'), context = canvas.getContext('2d');
+const cacheKey = 'rifle-manual-review:' + (original.review_session_id || original.images.map(image => image.target_id+image.normalized_image_sha256).join('|'));
+let storageAvailable = true;
+function current() { return data.images[currentIndex]; }
+function selected() { return current().hits[selectedIndex] || null; }
+function diameter(image=current()) { return image.nominal_diameter_mm || original.pellet_diameter_mm || 4.5; }
+function completionError(image) {
+  const missing = image.unlocalized_shots || 0, misses = image.confirmed_misses || 0;
+  if (![missing,misses].every(value => Number.isInteger(value) && value >= 0)) return 'Укажи целое неотрицательное число выстрелов.';
+  if (image.expected_shot_count != null && image.hits.length+missing+misses !== image.expected_shot_count) return `Учтено ${image.hits.length+missing+misses} из ${image.expected_shot_count}: метки + без центра + промахи.`;
+  return '';
+}
+function mergeImported(base, loaded) {
+  if (loaded.schema_version !== 1 || !Array.isArray(loaded.images) || !loaded.images.length) throw Error('Неверный формат разметки');
+  const result = structuredClone(base), seen = new Set(), pointIds = new Set();
+  for (const image of loaded.images) {
+    const reference = original.images.find(item => item.target_id === image.target_id);
+    if (!reference || seen.has(image.target_id) || image.normalized_image_sha256 !== reference.normalized_image_sha256) throw Error('Разметка относится к другим изображениям');
+    for (const key of ['normalized_size_px','target_center_px','pixels_per_mm','source_image','expected_shot_count']) if (JSON.stringify(image[key]) !== JSON.stringify(reference[key])) throw Error('Изменилась система координат или число выстрелов');
+    if (!Array.isArray(image.hits)) throw Error('Нет списка ручных попаданий');
+    const clean = structuredClone(reference);
+    clean.hits = image.hits.map(hit => {
+      if (typeof hit.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(hit.id) || pointIds.has(hit.id) || !Number.isFinite(hit.x_px) || !Number.isFinite(hit.y_px) || hit.x_px < 0 || hit.y_px < 0 || hit.x_px >= reference.normalized_size_px[0] || hit.y_px >= reference.normalized_size_px[1] || hit.diameter_mm !== diameter(reference) || (hit.uncertain !== undefined && typeof hit.uncertain !== 'boolean')) throw Error('Некорректный центр, идентификатор или диаметр');
+      pointIds.add(hit.id); return {...hit, uncertain: hit.uncertain || false};
+    });
+    clean.unlocalized_shots = image.unlocalized_shots ?? 0; clean.confirmed_misses = image.confirmed_misses ?? 0;
+    if (![clean.unlocalized_shots,clean.confirmed_misses].every(value => Number.isInteger(value) && value >= 0)) throw Error('Некорректный учёт выстрелов');
+    if (typeof (image.notes ?? '') !== 'string' || !Array.isArray(image.tags ?? []) || !(image.tags ?? []).every(tag => typeof tag === 'string')) throw Error('Некорректные заметки');
+    clean.notes = image.notes ?? ''; clean.tags = image.tags ?? [];
+    clean.review_status = image.review_status === 'user_reviewed' ? 'user_reviewed' : 'pending_user_review';
+    if (clean.review_status === 'user_reviewed' && completionError(clean)) throw Error('В проверенной мишени должны быть учтены все выстрелы');
+    const index = result.images.findIndex(item => item.target_id === image.target_id); result.images[index] = clean; seen.add(image.target_id);
+  }
+  result.method = 'manual_user_review_all_targets'; return result;
+}
+try { const cached = localStorage.getItem(cacheKey); if (cached) data = mergeImported(original, JSON.parse(cached)); } catch { storageAvailable = false; }
+function autosave() {
+  clearTimeout(saveTimer); saveTimer = setTimeout(() => {
+    try { localStorage.setItem(cacheKey, JSON.stringify(data)); storageAvailable = true; } catch { storageAvailable = false; }
+    $('storage').textContent = storageAvailable ? 'Черновик сохранён в этом браузере. Для передачи исправлений скачай JSON.' : 'Для сохранения исправлений скачай JSON.';
+  }, 250);
+}
+function snapshot() { history.push(structuredClone(data)); if (history.length > 50) history.shift(); }
+function dirty() { current().review_status = 'pending_user_review'; data.method = 'manual_user_review_all_targets'; }
+const photos = {};
+for (const [id, view] of Object.entries(views)) {
+  photos[id] = {};
+  for (const area of ['center','full']) {
+    const photo = new Image(); photo.onload = () => { if (current().target_id === id) draw(); };
+    photo.src = area === 'full' ? (view.full_url || view.url) : view.url; photos[id][area] = photo;
+  }
+}
+function view() {
+  const item = views[current().target_id];
+  return $('area').value === 'full' ? {origin_px:[0,0],width:item.full_width || item.width,height:item.full_height || item.height} : item;
+}
+function mm(hit) { return [(hit.x_px-current().target_center_px[0])/current().pixels_per_mm,(current().target_center_px[1]-hit.y_px)/current().pixels_per_mm]; }
+function refreshStatus() {
+  const count = data.images.filter(image => image.review_status === 'user_reviewed').length;
+  data.review_status = count === data.images.length ? 'user_reviewed' : (count ? 'partially_reviewed' : 'pending_user_review');
+  $('annotation-status').textContent = count === data.images.length ? 'Все мишени проверены.' : `Проверено ${count} из ${data.images.length}.`;
+  $('message').textContent = `Проверено мишеней: ${count} из ${data.images.length}. В файле сохраняются все мишени вместе.`;
+  for (const option of $('target').options) { const image = data.images[Number(option.value)]; option.textContent = `${image.review_status === 'user_reviewed' ? '✓ ' : ''}${image.target_id} / ${image.source_image.split('/').pop()}`; }
+  autosave();
+}
+function drawCircle(hit, label, color, dashed=false, fill=false) {
+  const area = view(), x = hit.x_px-area.origin_px[0], y = hit.y_px-area.origin_px[1], radius = hit.diameter_mm*current().pixels_per_mm/2;
+  context.save(); context.beginPath(); context.arc(x,y,radius,0,Math.PI*2);
+  if (fill) { context.globalAlpha=Number($('opacity').value)/100;context.fillStyle=color;context.fill();context.globalAlpha=1; }
+  context.setLineDash(dashed ? [7,5] : []); context.strokeStyle=color;context.lineWidth=2;context.stroke();context.setLineDash([]);
+  context.beginPath();context.arc(x,y,4,0,Math.PI*2);context.fillStyle='#fff';context.fill();
+  context.beginPath();context.arc(x,y,2,0,Math.PI*2);context.fillStyle=dashed ? color : '#ed001e';context.fill();
+  context.font='bold 16px system-ui';context.lineWidth=4;context.strokeStyle='#fff';context.strokeText(label,x+radius+6,y-5);context.fillStyle=color;context.fillText(label,x+radius+6,y-5);context.restore();
+}
+function draw() {
+  const image=current(), area=view(), point=selected();
+  canvas.width=area.width;canvas.height=area.height;
+  const fit=Math.min(1,Math.max(150,$('stage').clientWidth-20)/area.width)*Number($('zoom').value);
+  canvas.style.width=`${area.width*fit}px`;canvas.style.height=`${area.height*fit}px`;canvas.style.cursor=addMode?'crosshair':'grab';
+  const photo=photos[image.target_id][$('area').value];if(photo.complete&&photo.naturalWidth)context.drawImage(photo,0,0);
+  const model=image.prediction_snapshot;
+  if($('show-model').checked&&model){model.hits.forEach((hit,index)=>drawCircle(hit,`D${index+1}`,'#a52bc2',true));for(const region of model.unresolved_regions)region.candidates.forEach(hit=>drawCircle(hit,'D?','#a52bc2',true));}
+  if($('show-manual').checked)image.hits.forEach((hit,index)=>drawCircle(hit,`${index+1}${hit.uncertain?'≈':''}`,hit.uncertain?'#c07500':(index===selectedIndex?'#006ab8':'#00a5ff'),false,true));
+  $('image-title').textContent=`${image.target_id} · ${image.source_image.split('/').pop()}`;
+  $('progress').textContent=`Мишень ${currentIndex+1} из ${data.images.length}; ручных центров: ${image.hits.length}`;
+  $('mode').textContent=addMode?'Щёлкни по центру нового попадания.':'Выбери круг и перетащи его; для новой точки нажми «Добавить попадание».';
+  $('add').classList.toggle('active',addMode);$('previous').disabled=currentIndex===0;$('next').disabled=currentIndex===data.images.length-1;$('undo').disabled=!history.length;
+  $('hits').replaceChildren(...image.hits.map((hit,index)=>{const button=document.createElement('button');button.className=`hit${index===selectedIndex?' selected':''}`;const [x,y]=mm(hit);button.textContent=`${index+1}. ${hit.id}${hit.uncertain?' ≈':''} · (${x.toFixed(2)}; ${y.toFixed(2)}) мм`;button.onclick=()=>{selectedIndex=index;draw();canvas.focus();};return button;}));
+  if(!image.hits.length)$('hits').textContent='Ручных меток пока нет. Добавь видимые центры на фото.';
+  $('point-title').textContent=point?point.id:'Точка не выбрана';
+  for(const key of ['x','y']){$(key).disabled=!point;$(key).value=point?point[`${key}_px`]:'';}
+  $('uncertain').disabled=!point;$('uncertain').checked=point?point.uncertain:false;$('remove').disabled=!point;
+  const initial=point&&original.images.find(item=>item.target_id===image.target_id).hits.find(hit=>hit.id===point.id);$('reset').disabled=!initial;
+  if(point){const [x,y]=mm(point);$('millimeters').textContent=`X=${x.toFixed(3)} мм; Y=${y.toFixed(3)} мм. Диаметр ${point.diameter_mm.toFixed(2)} мм.`;}else $('millimeters').textContent='';
+  $('unlocalized').value=image.unlocalized_shots;$('misses').value=image.confirmed_misses;
+  $('expected').textContent=`Известно выстрелов: ${image.expected_shot_count ?? 'не задано'}.`;
+  const error=completionError(image);$('accounting').textContent=error||'Все выстрелы учтены.';$('reviewed').disabled=Boolean(error);$('reviewed').checked=image.review_status==='user_reviewed';
+  $('notes').value=image.notes;
+  for(const checkbox of $('tags').querySelectorAll('input'))checkbox.checked=image.tags.includes(checkbox.value);
+  $('show-model').disabled=!model;
+  refreshStatus();
+}
+function populate(){
+  $('target').replaceChildren(...data.images.map((image,index)=>{const option=document.createElement('option');option.value=index;return option;}));
+  $('target').value=currentIndex;draw();
+}
+function go(index){currentIndex=Math.max(0,Math.min(data.images.length-1,index));selectedIndex=0;dragging=false;addMode=false;$('target').value=currentIndex;draw();}
+function position(event){const r=canvas.getBoundingClientRect(),area=view();return [(event.clientX-r.left)*canvas.width/r.width+area.origin_px[0],(event.clientY-r.top)*canvas.height/r.height+area.origin_px[1]];}
+function clampPosition(x,y){return [Math.round(Math.max(0,Math.min(current().normalized_size_px[0]-1,x))),Math.round(Math.max(0,Math.min(current().normalized_size_px[1]-1,y)))];}
+function moveTo(x,y){if(!selected()||!Number.isFinite(x)||!Number.isFinite(y))return;const [px,py]=clampPosition(x,y);selected().x_px=px;selected().y_px=py;dirty();draw();}
+function addAt(x,y){
+  snapshot();const [px,py]=clampPosition(x,y);
+  const next=Math.max(current().next_hit_index||1,1+Math.max(0,...current().hits.map(hit=>Number(hit.id.match(/H(\d+)$/)?.[1]||0))));
+  current().hits.push({id:`${current().target_id}-H${String(next).padStart(2,'0')}`,x_px:px,y_px:py,diameter_mm:diameter(),uncertain:false});current().next_hit_index=next+1;
+  selectedIndex=current().hits.length-1;addMode=false;dirty();draw();
+}
+function removeSelected(){if(!selected())return;snapshot();current().hits.splice(selectedIndex,1);selectedIndex=Math.max(0,Math.min(selectedIndex,current().hits.length-1));dirty();draw();}
+canvas.addEventListener('pointerdown',event=>{
+  const [x,y]=position(event);canvas.focus();
+  if(addMode){addAt(x,y);return;}
+  const distances=current().hits.map(hit=>Math.hypot(hit.x_px-x,hit.y_px-y));if(!distances.length)return;
+  const minimum=Math.min(...distances);let closest=distances.indexOf(minimum);
+  if(selected()&&distances[selectedIndex]<=minimum+.1)closest=selectedIndex;
+  if(distances[closest]>current().hits[closest].diameter_mm*current().pixels_per_mm/2+8)return;
+  snapshot();selectedIndex=closest;dragOffset=[selected().x_px-x,selected().y_px-y];dragging=true;canvas.setPointerCapture(event.pointerId);draw();
+});
+canvas.addEventListener('pointermove',event=>{if(dragging){const [x,y]=position(event);moveTo(x+dragOffset[0],y+dragOffset[1]);}});
+for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,()=>{dragging=false;});
+canvas.addEventListener('keydown',event=>{
+  if(event.key==='Escape'){addMode=false;draw();return;}
+  if(event.key==='Delete'||event.key==='Backspace'){event.preventDefault();removeSelected();return;}
+  const steps={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};if(!(event.key in steps)||!selected())return;
+  event.preventDefault();snapshot();const [x,y]=steps[event.key],step=event.shiftKey?10:1;moveTo(selected().x_px+x*step,selected().y_px+y*step);
+});
+$('add').onclick=()=>{addMode=!addMode;$('show-manual').checked=true;draw();canvas.focus();};$('remove').onclick=removeSelected;
+$('undo').onclick=()=>{if(!history.length)return;data=history.pop();selectedIndex=0;draw();};
+$('previous').onclick=()=>go(currentIndex-1);$('next').onclick=()=>go(currentIndex+1);$('target').onchange=()=>go(Number($('target').value));
+for(const id of ['zoom','area','show-manual','show-model','opacity'])$(id).oninput=draw;
+window.addEventListener('resize',draw);
+for(const axis of ['x','y'])$(axis).onchange=()=>{snapshot();moveTo(Number($('x').value),Number($('y').value));};
+$('uncertain').onchange=()=>{if(!selected())return;snapshot();selected().uncertain=$('uncertain').checked;dirty();draw();};
+$('reset').onclick=()=>{const point=original.images.find(image=>image.target_id===current().target_id).hits.find(hit=>hit.id===selected()?.id);if(point){snapshot();moveTo(point.x_px,point.y_px);}};
+for(const id of ['unlocalized','misses'])$(id).onchange=()=>{snapshot();const value=Number($(id).value);if(!Number.isInteger(value)||value<0){draw();return;}current()[id==='unlocalized'?'unlocalized_shots':'confirmed_misses']=value;dirty();draw();};
+$('reviewed').onchange=()=>{snapshot();current().review_status=$('reviewed').checked&&!completionError(current())?'user_reviewed':'pending_user_review';refreshStatus();};
+for(const [value,label]of TAGS){const item=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.value=value;input.onchange=()=>{snapshot();current().tags=input.checked?[...new Set([...current().tags,value])]:current().tags.filter(tag=>tag!==value);dirty();$('reviewed').checked=false;refreshStatus();};item.append(input,document.createTextNode(' '+label));$('tags').append(item);}
+$('notes').onfocus=snapshot;$('notes').oninput=()=>{current().notes=$('notes').value;dirty();$('reviewed').checked=false;refreshStatus();};
+$('save').onclick=()=>{refreshStatus();const blob=new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=data.export_filename||'pilot_centers.reviewed.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('load').onclick=()=>$('import').click();
+$('import').onchange=async()=>{const file=$('import').files[0];if(!file)return;try{const merged=mergeImported(data,JSON.parse(await file.text()));snapshot();data=merged;go(0);populate();}catch(error){$('message').textContent=`Не удалось загрузить: ${error.message}`;}$('import').value='';};
+populate();
+</script>
+</html>

@@ -1,0 +1,9 @@
+<resources>
+    <string name="history_tools">Настройки журнала</string>
+    <string name="history_week_completed">Завершено за неделю</string>
+    <string name="history_section">История</string>
+    <string name="history_empty_hint">Добавьте первую тренировку, чтобы записать серии и результаты.</string>
+    <string name="history_day_total">%1$s — %2$d</string>
+    <string name="pad_append_next">Добавление в новую ячейку</string>
+    <string name="pad_replace_selected">Замена значения в ячейке %d</string>
+</resources>
