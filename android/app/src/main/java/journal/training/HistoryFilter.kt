@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
@@ -84,34 +82,34 @@ internal fun HistoryControls(filter: HistoryFilter, onChange: (HistoryFilter) ->
     val focusManager = LocalFocusManager.current
     var calendarOpen by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = filter.query, onValueChange = { onChange(filter.copy(query = it)) },
-                label = { Text(stringResource(R.string.history_search)) }, singleLine = true,
-                leadingIcon = { Icon(painterResource(R.drawable.ic_history_search), null, Modifier.size(19.dp)) },
-                trailingIcon = if (filter.query.isNotEmpty()) {
-                    {
+        OutlinedTextField(
+            value = filter.query, onValueChange = { onChange(filter.copy(query = it)) },
+            label = { Text(stringResource(R.string.history_search)) }, singleLine = true,
+            leadingIcon = { Icon(painterResource(R.drawable.ic_history_search), null, Modifier.size(19.dp)) },
+            trailingIcon = {
+                Row {
+                    if (filter.query.isNotEmpty()) {
                         IconButton(onClick = { onChange(filter.copy(query = "")) }) {
-                            Icon(
-                                painterResource(R.drawable.ic_history_clear),
-                                stringResource(R.string.history_clear_search),
-                                Modifier.size(20.dp),
-                            )
+                            Icon(painterResource(R.drawable.ic_history_clear),
+                                stringResource(R.string.history_clear_search), Modifier.size(20.dp))
                         }
                     }
-                } else null,
-                colors = OutlinedTextFieldDefaults.colors(
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
-                shape = MaterialTheme.shapes.large, modifier = Modifier.weight(1f),
-            )
-            FilledTonalIconButton(onClick = { focusManager.clearFocus(); calendarOpen = true }) {
-                Icon(painterResource(R.drawable.ic_history_calendar), stringResource(R.string.history_calendar))
-            }
-        }
+                    IconButton(onClick = {
+                        focusManager.clearFocus()
+                        calendarOpen = true
+                    }) {
+                        Icon(painterResource(R.drawable.ic_history_calendar), stringResource(R.string.history_calendar))
+                    }
+                }
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outline,
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+            shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth(),
+        )
         if (filter.active) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (filter.day != null || filter.month != null) OutlinedButton(onClick = {
