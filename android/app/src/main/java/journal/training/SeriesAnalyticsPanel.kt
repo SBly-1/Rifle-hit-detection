@@ -92,7 +92,7 @@ private fun SessionComparison(
 ) {
     val sessions = remember(history, range, exercise) {
         history.map { it.training }.filter {
-            it.completed && it.title == exercise && it.date >= range.first.toString() &&
+            it.title == exercise && it.date >= range.first.toString() &&
                 it.date < range.endExclusive.toString()
         }.sortedWith(compareByDescending<TrainingRow> { it.date }.thenByDescending { it.time }.thenBy { it.id })
             .take(2)
@@ -234,8 +234,6 @@ private fun SeriesScoreCard(item: SeriesScores, onOpen: ((String) -> Unit)? = nu
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(item.series.exercise, style = MaterialTheme.typography.titleMedium)
             Text(seriesLabel(item.series), style = MaterialTheme.typography.bodyMedium)
-            Text(stringResource(if (item.series.completed) R.string.training_completed else R.string.training_draft),
-                style = MaterialTheme.typography.labelMedium)
             SeriesScoreMetrics(item.count, item.total, item.average)
             if (onOpen != null) TextButton(onClick = { onOpen(item.series.trainingId) }) {
                 Text(stringResource(R.string.analytics_open_training))

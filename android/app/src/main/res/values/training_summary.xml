@@ -1,6 +1,5 @@
 <resources>
     <string name="training_summary">Итог тренировки</string>
-    <string name="draft_summary">Итог черновика</string>
     <string name="summary_counts">Серий: %1$d · Фото: %2$d · Оценок: %3$d</string>
     <string name="summary_values">Сумма: %1$s · Среднее: %2$s</string>
     <string name="summary_no_scores">Оценок пока нет</string>

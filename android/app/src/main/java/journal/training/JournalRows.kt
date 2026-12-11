@@ -14,7 +14,8 @@ data class TrainingRow(
     val title: String,
     val time: String? = null,
     val note: String? = null,
-    val completed: Boolean = false,
+    // Retained for compatibility with existing Room databases and exported archives.
+    val completed: Boolean = true,
 )
 
 @Entity(

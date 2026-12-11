@@ -1,6 +1,7 @@
 package journal.training
 
 import android.content.Context
+import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.selection.selectableGroup
@@ -20,9 +21,9 @@ internal fun String.localizedScore(): String =
     if (LocalConfiguration.current.locales[0].language == "ru") replace('.', ',') else this
 
 internal enum class JournalLanguage(val label: Int, private val locale: Locale?) {
-    System(R.string.language_system, null),
     Russian(R.string.language_russian, Locale.forLanguageTag("ru")),
-    English(R.string.language_english, Locale.ENGLISH);
+    English(R.string.language_english, Locale.ENGLISH),
+    System(R.string.language_system, null);
 
     fun overrideLocale(system: Locale): Locale? =
         locale ?: if (system.language == "ru" || system.language == "en") null else Russian.locale
@@ -37,9 +38,14 @@ internal enum class JournalLanguage(val label: Int, private val locale: Locale?)
 
         fun read(context: Context): JournalLanguage {
             val saved = preferences(context).getString("language", null)
-            return entries.firstOrNull { it.name == saved } ?: System
+            return entries.firstOrNull { it.name == saved } ?: Russian
         }
     }
+}
+
+internal fun Context.withJournalLanguage(): Context {
+    val locale = JournalLanguage.read(this).overrideLocale(resources.configuration.locales[0]) ?: return this
+    return createConfigurationContext(Configuration().apply { setLocale(locale) })
 }
 
 @Composable

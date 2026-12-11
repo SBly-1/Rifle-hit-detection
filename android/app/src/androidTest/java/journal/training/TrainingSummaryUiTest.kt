@@ -17,16 +17,16 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class TrainingSummaryUiTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
+    private val context = instrumentation.targetContext.withJournalLanguage()
 
     @Test
-    fun openDraftReflectsChangesToScoresAttachmentsAndLastSeries(): Unit = runBlocking {
+    fun reopenedTrainingReflectsChangesToScoresAttachmentsAndLastSeries(): Unit = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
         try {
             val dao = db.journalDao()
             val id = UUID.randomUUID().toString()
             val title = "Проверка итогов ${id.take(8)}"
-            dao.insertTraining(TrainingRow(id, LocalDate.now().toString(), title))
+            dao.insertTraining(TrainingRow(id, LocalDate.now().toString(), title, completed = false))
             val first = dao.addSeries(id, null)
             val second = dao.addSeries(id, null)
             val eight = dao.appendResults(first, listOf("8")).single()
@@ -40,7 +40,7 @@ class TrainingSummaryUiTest {
                 val entry = awaitLabel(title)
                 val clickable = generateSequence(entry) { it.parent }.first { it.isClickable }
                 check(clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                awaitLabel(context.getString(R.string.draft_summary))
+                awaitLabel(context.getString(R.string.training_summary))
                 expectTotals(2, 1, 2, "8", "4")
 
                 dao.replaceResult(first, eight.id, "6.5")

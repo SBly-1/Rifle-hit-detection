@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,10 +60,10 @@ private val calendarDate = DateTimeFormatter.ofPattern("dd.MM.uuuu")
 private val clockTime = DateTimeFormatter.ofPattern("HH:mm")
 
 private val editingCardSaver = listSaver<TrainingRow, String>(
-    save = { listOf(it.id, it.date, it.title, it.time.orEmpty(), it.note.orEmpty(), it.completed.toString()) },
+    save = { listOf(it.id, it.date, it.title, it.time.orEmpty(), it.note.orEmpty()) },
     restore = { TrainingRow(
         id = it[0], date = it[1], title = it[2], time = it[3].ifEmpty { null },
-        note = it[4].ifEmpty { null }, completed = it[5].toBoolean(),
+        note = it[4].ifEmpty { null },
     ) },
 )
 
@@ -118,14 +116,15 @@ private fun JournalScreens(
     Scaffold { insets ->
         val content = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()
         val id = selectedId
+        val entries = if (id == null && rows != null) remember(rows, importRefresh, pending) {
+            mergeJournalHistory(rows, drafts.cards().filterNot { it.id in pending })
+        } else emptyList()
         when {
             rows == null -> Column(content.padding(24.dp)) { CircularProgressIndicator() }
             id == null -> screenState.SaveableStateProvider("history") {
                 JournalHome(
                     dao = dao,
-                    entries = remember(rows, importRefresh, pending) {
-                        mergeJournalHistory(rows, drafts.cards().filterNot { it.id in pending })
-                    },
+                    entries = entries,
                     modifier = Modifier.fillMaxSize().windowInsetsPadding(
                         WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                     ).imePadding(),
@@ -175,7 +174,7 @@ private fun TrainingForm(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val initial = remember(id) { if (original?.completed == true) original else drafts.card(id) ?: original }
+    val initial = remember(id) { drafts.card(id) ?: original }
     var card by rememberSaveable(id, stateSaver = editingCardSaver) {
         mutableStateOf(initial ?: TrainingRow(id = id, date = initialDate ?: LocalDate.now().toString(), title = ""))
     }
@@ -186,7 +185,7 @@ private fun TrainingForm(
 
     fun edit(updated: TrainingRow) {
         if (saving) return
-        if (original?.completed == true || drafts.putCard(updated)) {
+        if (drafts.putCard(updated)) {
             card = updated
             pendingStart = false
             saveError = null
@@ -195,11 +194,14 @@ private fun TrainingForm(
         }
     }
 
-    fun save(completed: Boolean, startSeries: Boolean = false) {
+    fun save(startSeries: Boolean = false) {
         if (saving || card.title.isBlank()) return
         saving = true
         saveError = null
-        val row = card.copy(title = card.title.trim(), note = card.note?.trim()?.ifEmpty { null }, completed = completed)
+        val row = card.copy(
+            title = card.title.trim(), note = card.note?.trim()?.ifEmpty { null },
+            completed = original?.completed ?: card.completed,
+        )
         scope.launch {
             try {
                 if (startSeries) {
@@ -215,8 +217,7 @@ private fun TrainingForm(
                     } else saveError = R.string.save_failed
                 } else {
                     if (original == null) dao.insertTraining(row) else dao.updateTraining(row)
-                    val cleared = drafts.clearCard(id) && (!row.completed || drafts.putSeriesValue(id, "active", null))
-                    if (cleared) onClose() else saveError = R.string.save_failed
+                    if (drafts.clearCard(id)) onClose() else saveError = R.string.save_failed
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -229,7 +230,7 @@ private fun TrainingForm(
     }
 
     LaunchedEffect(id) {
-        if (pendingStart) save(completed = false, startSeries = true)
+        if (pendingStart) save(startSeries = true)
     }
 
     BackHandler { if (!saving) onClose() }
@@ -243,24 +244,12 @@ private fun TrainingForm(
                 .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(onClick = onClose, enabled = !saving, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Text("←", Modifier.clearAndSetSemantics { }.padding(end = 8.dp), style = type.titleMedium)
-                    Text(stringResource(backLabel))
-                }
-                Surface(shape = MaterialTheme.shapes.small, color = colors.secondaryContainer) {
-                    Text(
-                        stringResource(if (card.completed) R.string.training_completed else R.string.training_draft),
-                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        style = type.labelLarge, color = colors.onSecondaryContainer,
-                    )
-                }
+            TextButton(onClick = onClose, enabled = !saving, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                Text("←", Modifier.clearAndSetSemantics { }.padding(end = 8.dp), style = type.titleMedium)
+                Text(stringResource(backLabel))
             }
             Text(
-                stringResource(if (original == null) R.string.new_training else R.string.edit_training),
+                stringResource(if (original == null && initial == null) R.string.new_training else R.string.edit_training),
                 modifier = Modifier.semantics { heading() }, style = type.headlineLarge, color = colors.onSurface,
             )
             OutlinedTextField(
@@ -296,26 +285,19 @@ private fun TrainingForm(
                 shape = MaterialTheme.shapes.medium,
             )
             if (seriesReady || (original != null && !pendingStart)) {
-                TrainingSeriesSection(dao, id, original?.completed == true)
+                TrainingSeriesSection(dao, id)
                 TrainingReportAction(dao, card)
             } else {
                 OutlinedButton(
-                    onClick = { save(completed = false, startSeries = true) }, enabled = canSave,
+                    onClick = { save(startSeries = true) }, enabled = canSave,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = MaterialTheme.shapes.medium,
                 ) { Text(stringResource(R.string.start_first_series), style = type.titleMedium) }
             }
             HorizontalDivider(color = colors.outlineVariant)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (original?.completed != true) {
-                    TextButton(enabled = canSave, onClick = { save(true) }) {
-                        Text(stringResource(R.string.finish_training))
-                    }
-                }
-                TrainingDeletionAction(
-                    drafts = drafts, training = original ?: card.takeIf { drafts.card(id) != null },
-                    enabled = !saving, onRequested = onDeletionRequested,
-                )
-            }
+            TrainingDeletionAction(
+                drafts = drafts, training = original ?: card.takeIf { drafts.card(id) != null },
+                enabled = !saving, onRequested = onDeletionRequested,
+            )
         }
         HorizontalDivider(color = colors.outlineVariant)
         Column(
@@ -324,7 +306,7 @@ private fun TrainingForm(
         ) {
             saveError?.let { Text(stringResource(it), color = colors.error, style = type.bodyMedium) }
             Button(
-                enabled = canSave, onClick = { save(original?.completed == true) },
+                enabled = canSave, onClick = { save() },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = MaterialTheme.shapes.medium,
             ) {
                 Text(stringResource(R.string.save_training), style = type.titleMedium)

@@ -1,7 +1,10 @@
 package journal.training
 
+import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -41,6 +44,35 @@ internal enum class JournalAppearance(val label: Int, val nightMode: Int?) {
 
     fun save(context: Context) {
         appearancePreferences(context).edit().putString("theme", name).apply()
+        syncLauncherIcon(context)
+    }
+
+    fun syncLauncherIcon(context: Context) {
+        val manager = context.packageManager
+        // Enable the selected launcher first on versions without atomic component updates.
+        val changes = (listOf(this) + entries.filter { it != this }).mapNotNull { mode ->
+            val alias = ComponentName(context, "journal.training.${mode.name}Launcher")
+            val enabled = when (manager.getComponentEnabledSetting(alias)) {
+                PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> mode == System
+                PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                else -> false
+            }
+            when {
+                enabled == (mode == this) -> null
+                mode == this -> alias to PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                else -> alias to PackageManager.COMPONENT_ENABLED_STATE_DISABLED
+            }
+        }
+        if (changes.isEmpty()) return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            manager.setComponentEnabledSettings(changes.map { (alias, state) ->
+                PackageManager.ComponentEnabledSetting(alias, state, PackageManager.DONT_KILL_APP)
+            })
+        } else {
+            for ((alias, state) in changes) {
+                manager.setComponentEnabledSetting(alias, state, PackageManager.DONT_KILL_APP)
+            }
+        }
     }
 
     companion object {

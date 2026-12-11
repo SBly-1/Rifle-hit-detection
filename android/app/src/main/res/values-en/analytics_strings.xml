@@ -2,7 +2,7 @@
     <string name="nav_analytics">Analytics</string>
     <string name="analytics_series_trend">Series trends</string>
     <string name="analytics_compare">Compare two series</string>
-    <string name="analytics_no_series">No completed series with scores for this exercise in the selected period.</string>
+    <string name="analytics_no_series">No series with scores for this exercise in the selected period.</string>
     <string name="analytics_entries_per_series">Scores per series: %1$d</string>
     <string name="analytics_period_summary">Series: %1$d · Median total: %2$s</string>
     <string name="analytics_need_two">Save two series to compare them.</string>
@@ -12,7 +12,7 @@
     <string name="analytics_open_training">Open session</string>
     <string name="analytics_score_count">Scores: %1$d</string>
     <string name="analytics_session_summary">Session summary</string>
-    <string name="analytics_need_sessions">This period needs two completed sessions for the same exercise.</string>
+    <string name="analytics_need_sessions">This period needs two sessions for the same exercise.</string>
     <string name="analytics_recent_sessions">Latest session: %1$d series, %2$d scores. Previous session: %3$d series, %4$d scores.</string>
     <string name="analytics_open_dated_session">Open session from %1$s</string>
     <string name="report_save_pdf">Save report as PDF</string>

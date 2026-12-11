@@ -33,7 +33,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class HistoryFilterUiTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
+    private val context = instrumentation.targetContext.withJournalLanguage()
     private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu")
 
     @Test fun createOnEmptyDayKeepFiltersAcrossRotationAndReset() {
@@ -83,8 +83,20 @@ class HistoryFilterUiTest {
                 setText(token)
                 click(dayButton)
                 click(context.getString(R.string.history_choose_month))
-                waitFor(oldTitle) { byLabel(oldTitle) != null }
-                assertNotNull(byLabel(newTitle))
+                waitFor("обе тренировки за месяц") {
+                    byLabel(context.getString(R.string.history_results_count, 2)) != null
+                }
+                if (byLabel(oldTitle) == null) {
+                    val list = generateSequence(byLabel(newTitle)) { it.parent }.first { it.isScrollable }
+                    val direction = if (today > chosen) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+                        else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                    waitFor(oldTitle) {
+                        if (byLabel(oldTitle) != null) true else {
+                            list.performAction(direction)
+                            false
+                        }
+                    }
+                }
                 click(context.getString(R.string.history_reset))
                 waitFor("пустой запрос и календарь без ограничения") {
                     byLabel(context.getString(R.string.history_calendar)) != null &&
