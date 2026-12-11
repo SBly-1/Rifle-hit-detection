@@ -10,7 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -56,11 +55,9 @@ internal fun HistoryList(
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
     onProgress: () -> Unit,
-    additionalActions: @Composable () -> Unit = {},
 ) {
     val visibleEntries = remember(entries, filter) { entries.filter { filter.matches(it.training) } }
     val days = remember(visibleEntries) { historyByDate(visibleEntries) }
-    var toolsOpen by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     Box(modifier, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
@@ -70,12 +67,10 @@ internal fun HistoryList(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "header") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(painterResource(R.drawable.ic_history_menu), contentDescription = null, modifier = Modifier.size(24.dp))
                         Text(stringResource(R.string.app_name), Modifier.weight(1f).semantics { heading() },
                             style = MaterialTheme.typography.headlineMedium)
-                        FilledTonalIconButton(onClick = { toolsOpen = true }) {
-                            Icon(painterResource(R.drawable.ic_history_tools), stringResource(R.string.history_tools))
-                        }
                     }
                 }
                 item(key = "filters") {
@@ -147,18 +142,22 @@ internal fun HistoryList(
             }
         }
     }
-    if (toolsOpen) AlertDialog(
-        onDismissRequest = { toolsOpen = false },
+}
+
+@Composable
+internal fun JournalSettingsDialog(dao: JournalDao, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.history_tools)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 JournalAppearancePicker()
                 HorizontalDivider()
-                additionalActions()
+                BackupActions(dao)
                 PrivacyPolicyAction()
             }
         },
-        confirmButton = { TextButton(onClick = { toolsOpen = false }) { Text(stringResource(android.R.string.ok)) } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) } },
     )
 }
 

@@ -51,7 +51,13 @@ class JournalAccessibilityTest {
         val original = JournalAppearance.read(context)
         val choices = if (original == JournalAppearance.Light) listOf(JournalAppearance.Dark, JournalAppearance.Light)
             else listOf(JournalAppearance.Light, JournalAppearance.Dark)
-        val settings = context.getString(R.string.history_tools)
+        fun showSettings(scenario: ActivityScenario<MainActivity>) {
+            awaitNode(context.getString(R.string.history_calendar))
+            assertFalse(nodes().any { matches(it, context.getString(R.string.history_tools)) })
+            scenario.onActivity { activity ->
+                activity.setContent { JournalTheme { JournalSettingsDialog(JournalDatabase.get(activity).journalDao()) {} } }
+            }
+        }
         fun assertChoice(scenario: ActivityScenario<MainActivity>, choice: JournalAppearance) {
             awaitNode(context.getString(choice.label)) { node ->
                 generateSequence(node) { it.parent }.any { it.isSelected || it.isChecked }
@@ -64,16 +70,18 @@ class JournalAccessibilityTest {
         }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                click(settings)
+                showSettings(scenario)
                 for (choice in choices) {
                     click(context.getString(choice.label))
+                    showSettings(scenario)
                     assertChoice(scenario, choice)
                 }
             }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                click(settings)
+                showSettings(scenario)
                 assertChoice(scenario, choices.last())
                 click(context.getString(R.string.theme_system))
+                showSettings(scenario)
                 assertChoice(scenario, JournalAppearance.System)
             }
         } finally {

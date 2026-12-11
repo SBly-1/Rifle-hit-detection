@@ -126,7 +126,6 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
                     },
                     onOpen = { selectedId = it },
                     onProgress = { progressOpen = true },
-                    additionalActions = { BackupActions(dao) },
                 )
             }
             id != newId && rows.none { it.training.id == id } && drafts.card(id) == null -> {
