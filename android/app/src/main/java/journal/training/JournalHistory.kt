@@ -190,6 +190,8 @@ internal fun JournalSettingsDialog(dao: JournalDao, onDismiss: () -> Unit) {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 JournalAppearancePicker()
                 HorizontalDivider()
+                JournalAccentPicker()
+                HorizontalDivider()
                 JournalLanguagePicker()
                 HorizontalDivider()
                 BackupActions(dao)

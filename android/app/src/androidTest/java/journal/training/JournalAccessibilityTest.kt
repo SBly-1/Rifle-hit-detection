@@ -83,19 +83,27 @@ class JournalAccessibilityTest {
         }
     }
 
-    @Test fun profileStaysOpenWhenThemeIsToggledFromTheBar() {
-        val original = JournalAppearance.read(context)
+    @Test fun accentChangesInSettingsAndSurvivesRelaunch() {
+        val original = JournalAccent.read(context)
+        val next = if (original == JournalAccent.Green) JournalAccent.Blue else JournalAccent.Green
+        val accentLabel = context.getString(next.label)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 click(context.getString(R.string.nav_profile))
-                val dark = nodes().any { matches(it, context.getString(R.string.use_light_theme)) }
-                val next = if (dark) JournalAppearance.Light else JournalAppearance.Dark
-                click(context.getString(if (dark) R.string.use_light_theme else R.string.use_dark_theme))
-                awaitNode(context.getString(if (dark) R.string.use_dark_theme else R.string.use_light_theme))
-                scenario.onActivity { assertEquals(next, JournalAppearance.read(it)) }
+                assertFalse(nodes().any { matches(it, context.getString(R.string.appearance_theme)) })
+                click(context.getString(R.string.nav_settings))
+                click(accentLabel, scroll = true)
+                awaitNode(accentLabel, scroll = true) { node ->
+                    generateSequence(node) { it.parent }.any { it.isSelected || it.isChecked }
+                }
+                scenario.onActivity { assertEquals(next, JournalAccent.read(it)) }
+                click(context.getString(android.R.string.ok))
                 assertFalse(nodes().any { matches(it, context.getString(R.string.add_training)) })
                 click(context.getString(R.string.nav_records))
                 awaitNode(context.getString(R.string.add_training))
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { assertEquals(next, JournalAccent.read(it)) }
             }
         } finally {
             original.save(context)

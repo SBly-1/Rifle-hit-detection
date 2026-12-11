@@ -1,10 +1,8 @@
 package journal.training
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -25,29 +23,19 @@ internal fun JournalBottomBar(
     profileOpen: Boolean, onRecords: () -> Unit, onSettings: () -> Unit, onProfile: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val dark = isSystemInDarkTheme()
-    val activity = LocalActivity.current
     Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = CircleShape, color = colors.surfaceContainerHigh,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarItem(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon, R.string.nav_theme,
-                actionLabel = if (dark) R.string.use_light_theme else R.string.use_dark_theme,
-                onClick = {
-                    activity?.let {
-                        val next = if (dark) JournalAppearance.Light else JournalAppearance.Dark
-                        next.save(it)
-                        it.recreate()
-                    }
-                })
             BarItem(R.drawable.ic_nav_book, R.string.nav_records, onRecords, selected = !profileOpen)
             BarItem(R.drawable.ic_nav_settings, R.string.nav_settings, onSettings)
             BarItem(R.drawable.ic_nav_profile, R.string.nav_profile, onProfile, selected = profileOpen)
         }
     }
 }
+
 @Composable
-private fun RowScope.BarItem(icon: Int, label: Int, onClick: () -> Unit, selected: Boolean? = null, actionLabel: Int = label) {
+private fun RowScope.BarItem(icon: Int, label: Int, onClick: () -> Unit, selected: Boolean? = null) {
     val colors = MaterialTheme.colorScheme
     val active = selected == true
     val foreground = if (active) colors.onPrimaryContainer else colors.onSurface
@@ -58,7 +46,7 @@ private fun RowScope.BarItem(icon: Int, label: Int, onClick: () -> Unit, selecte
         .background(if (active) colors.primaryContainer else Color.Transparent)
         .then(action).heightIn(min = 48.dp).padding(vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Icon(painterResource(icon), if (!showLabel || actionLabel != label) stringResource(actionLabel) else null,
+        Icon(painterResource(icon), if (showLabel) null else stringResource(label),
             Modifier.size(22.dp), tint = foreground)
         if (showLabel) Text(stringResource(label), maxLines = 1, style = MaterialTheme.typography.labelSmall,
             color = foreground)

@@ -7,6 +7,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -63,5 +64,11 @@ private val journalType = Typography(
 
 @Composable
 internal fun JournalTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) night else paper, typography = journalType, content = content)
+    val dark = isSystemInDarkTheme()
+    val accent = JournalAccent.read(LocalContext.current)
+    MaterialTheme(
+        colorScheme = accent.applyTo(if (dark) night else paper, dark),
+        typography = journalType,
+        content = content,
+    )
 }
