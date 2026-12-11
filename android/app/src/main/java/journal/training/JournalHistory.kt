@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -61,11 +62,14 @@ internal fun JournalHome(
     onOpen: (String) -> Unit,
     onProgress: () -> Unit,
     onDelete: (String) -> Unit,
+    analyticsOpen: Boolean = false,
+    onCloseAnalytics: () -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     var profileOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val tabs = rememberSaveableStateHolder()
     BackHandler(enabled = profileOpen && !settingsOpen) { profileOpen = false }
     Box(modifier, contentAlignment = Alignment.TopCenter) {
         Scaffold(
@@ -73,15 +77,16 @@ internal fun JournalHome(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                    JournalBottomBar(profileOpen,
-                        onRecords = { profileOpen = false },
+                    JournalBottomBar(profileOpen, analyticsOpen,
+                        onRecords = { profileOpen = false; onCloseAnalytics() },
+                        onAnalytics = { focus.clearFocus(); profileOpen = false; onProgress() },
                         onSettings = { focus.clearFocus(); settingsOpen = true },
-                        onProfile = { focus.clearFocus(); profileOpen = true },
+                        onProfile = { focus.clearFocus(); onCloseAnalytics(); profileOpen = true },
                     )
                 }
             },
             floatingActionButton = {
-                if (!profileOpen) FloatingActionButton(
+                if (!profileOpen && !analyticsOpen) FloatingActionButton(
                     onClick = { focus.clearFocus(); onAdd() },
                     shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -90,7 +95,12 @@ internal fun JournalHome(
                 }
             },
         ) { padding ->
-            if (profileOpen) {
+            if (analyticsOpen) {
+                tabs.SaveableStateProvider("analytics") {
+                    PeriodProgressScreen(dao, entries, Modifier.fillMaxSize().padding(padding),
+                        onBack = onCloseAnalytics, onOpen = onOpen)
+                }
+            } else if (profileOpen) {
                 Box(Modifier.padding(padding)) { JournalProfile(entries) }
             } else {
                 HistoryFeed(entries, filter, onFilterChange, onOpen, onProgress, onDelete, listState,

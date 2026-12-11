@@ -54,6 +54,15 @@ class PeriodProgressTest {
             assertEquals(listOf("A" to "8", "A" to "0", "sunday" to "2.5"),
                 scores.first().map { it.trainingId to it.value })
 
+            val another = dao.addSeries("A", "Archived series")
+            dao.appendResults(another, listOf("1.5", "3"))
+            val allSeries = summarizeSeries(dao.observeSeriesScoreRows().first())
+            assertEquals(0, allSeries.single { it.series.trainingId == "B" }.count)
+            val comparable = seriesInPeriod(allSeries, week, exercise).filter { it.count == 2 }
+            assertEquals(listOf(series, another), comparable.map { it.series.seriesId })
+            assertEquals("8", comparable.first().total.toPlainString())
+            assertEquals("6.25", medianSeriesTotal(comparable)?.toPlainString())
+
             val month = ProgressPeriod.Month.range(LocalDate.parse("2025-01-01"))
             assertEquals(PeriodCounts(3, 3), periodCounts(history.first(), month))
             assertEquals(listOf("2.5", "10"), dao.observePeriodScores(

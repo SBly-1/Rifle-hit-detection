@@ -172,6 +172,9 @@ internal fun PeriodProgressScreen(
                 if (exercise != null) ExercisePicker(exercises, exercise) { preferredExercise = it }
             }
         }
+        item(key = "series-analytics") {
+            SeriesAnalyticsPanel(dao, range, exercise, history, onOpenTraining = onOpen)
+        }
         when {
             scores == null -> item { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             scores.isEmpty() -> item {

@@ -20,14 +20,16 @@ import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun JournalBottomBar(
-    profileOpen: Boolean, onRecords: () -> Unit, onSettings: () -> Unit, onProfile: () -> Unit,
+    profileOpen: Boolean, analyticsOpen: Boolean, onRecords: () -> Unit, onAnalytics: () -> Unit,
+    onSettings: () -> Unit, onProfile: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
         shape = CircleShape, color = colors.surfaceContainerHigh,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarItem(R.drawable.ic_nav_book, R.string.nav_records, onRecords, selected = !profileOpen)
+            BarItem(R.drawable.ic_nav_book, R.string.nav_records, onRecords, selected = !profileOpen && !analyticsOpen)
+            BarItem(R.drawable.ic_history_progress, R.string.nav_analytics, onAnalytics, selected = analyticsOpen)
             BarItem(R.drawable.ic_nav_settings, R.string.nav_settings, onSettings)
             BarItem(R.drawable.ic_nav_profile, R.string.nav_profile, onProfile, selected = profileOpen)
         }

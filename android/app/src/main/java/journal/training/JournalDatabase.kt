@@ -64,6 +64,18 @@ abstract class JournalDao : ImportQueries() {
     """)
     abstract fun observePeriodScores(firstDay: String, endExclusive: String, exercise: String): Flow<List<PeriodScore>>
 
+    @Query("""
+        SELECT s.id AS seriesId, s.trainingId, t.title AS exercise, t.date, t.time,
+               t.completed, (SELECT COUNT(*) FROM series AS earlier
+                 WHERE earlier.trainingId = s.trainingId AND earlier.position < s.position) AS position,
+               s.name AS seriesName, r.value
+        FROM series AS s
+        JOIN trainings AS t ON t.id = s.trainingId
+        LEFT JOIN results AS r ON r.seriesId = s.id
+        ORDER BY t.date DESC, t.time DESC, t.id, s.position, r.position
+    """)
+    abstract fun observeSeriesScoreRows(): Flow<List<SeriesScoreRow>>
+
     @Insert abstract suspend fun insertTraining(row: TrainingRow)
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     protected abstract suspend fun insertTrainingIfMissing(row: TrainingRow)

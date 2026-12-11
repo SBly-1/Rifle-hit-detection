@@ -1,0 +1,24 @@
+<resources>
+    <string name="nav_analytics">Аналитика</string>
+    <string name="analytics_series_trend">Динамика серий</string>
+    <string name="analytics_compare">Сравнить две серии</string>
+    <string name="analytics_no_series">За этот период у упражнения нет завершённых серий с оценками.</string>
+    <string name="analytics_entries_per_series">Оценок в серии: %1$d</string>
+    <string name="analytics_period_summary">Серий: %1$d · Медиана суммы: %2$s</string>
+    <string name="analytics_need_two">Для сравнения нужны две сохранённые серии.</string>
+    <string name="analytics_choose_first">Выбрать первую серию</string>
+    <string name="analytics_choose_second">Выбрать вторую серию</string>
+    <string name="analytics_comparison_context">У серий разные упражнения или количество оценок.</string>
+    <string name="analytics_open_training">Открыть тренировку</string>
+    <string name="analytics_score_count">Оценок: %1$d</string>
+    <string name="analytics_session_summary">Сводка тренировок</string>
+    <string name="analytics_need_sessions">В выбранном периоде нужны две завершённые тренировки по одному упражнению.</string>
+    <string name="analytics_recent_sessions">В последней тренировке серий: %1$d, оценок: %2$d. В предыдущей серий: %3$d, оценок: %4$d.</string>
+    <string name="analytics_open_dated_session">Открыть тренировку за %1$s</string>
+    <string name="report_save_pdf">Сохранить отчёт в PDF</string>
+    <string name="report_average_by_series">Средние оценки по сериям · 0–10</string>
+    <string name="report_writing">Сохраняем отчёт…</string>
+    <string name="report_saved">Отчёт сохранён</string>
+    <string name="report_failed">Не удалось сохранить отчёт. Проверьте доступ к файлу и свободное место.</string>
+    <string name="report_photo_unavailable">Фото серии недоступно</string>
+</resources>

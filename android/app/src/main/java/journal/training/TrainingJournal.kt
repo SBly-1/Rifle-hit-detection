@@ -120,10 +120,6 @@ private fun JournalScreens(
         val id = selectedId
         when {
             rows == null -> Column(content.padding(24.dp)) { CircularProgressIndicator() }
-            id == null && progressOpen -> screenState.SaveableStateProvider("progress") {
-                PeriodProgressScreen(dao, rows, content,
-                    onBack = { progressOpen = false }, onOpen = { selectedId = it })
-            }
             id == null -> screenState.SaveableStateProvider("history") {
                 JournalHome(
                     dao = dao,
@@ -142,6 +138,8 @@ private fun JournalScreens(
                     },
                     onOpen = { selectedId = it },
                     onProgress = { progressOpen = true },
+                    analyticsOpen = progressOpen,
+                    onCloseAnalytics = { progressOpen = false },
                     onDelete = { trainingId -> if (drafts.requestDeletion(trainingId)) refreshRequests() },
                 )
             }
@@ -299,6 +297,7 @@ private fun TrainingForm(
             )
             if (seriesReady || (original != null && !pendingStart)) {
                 TrainingSeriesSection(dao, id, original?.completed == true)
+                TrainingReportAction(dao, card)
             } else {
                 OutlinedButton(
                     onClick = { save(completed = false, startSeries = true) }, enabled = canSave,
