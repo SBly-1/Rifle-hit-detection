@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -57,7 +58,6 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 
 data class PeriodScore(
     val resultId: String,
@@ -109,9 +109,6 @@ internal fun periodCounts(history: List<HistoryEntry>, range: ProgressRange): Pe
     periodActivity(history, range).totals
 
 private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu")
-private val russian = Locale.forLanguageTag("ru")
-private val shortDate = DateTimeFormatter.ofPattern("d MMM", russian)
-private val historyDate = DateTimeFormatter.ofPattern("d MMMM · EEEE", russian)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -136,6 +133,8 @@ internal fun PeriodProgressScreen(
             .collectAsState(initial = null).value
     }
     val grouped = remember(scores) { scores?.groupBy { it.date }.orEmpty() }
+    val locale = LocalConfiguration.current.locales[0]
+    val historyDate = remember(locale) { DateTimeFormatter.ofPattern("d MMMM · EEEE", locale) }
 
     BackHandler(onBack = onBack)
     LazyColumn(
@@ -173,6 +172,9 @@ internal fun PeriodProgressScreen(
                 if (exercise != null) ExercisePicker(exercises, exercise) { preferredExercise = it }
             }
         }
+        item(key = "series-analytics") {
+            SeriesAnalyticsPanel(dao, range, exercise, history, onOpenTraining = onOpen)
+        }
         when {
             scores == null -> item { Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
             scores.isEmpty() -> item {
@@ -189,7 +191,7 @@ internal fun PeriodProgressScreen(
                         color = MaterialTheme.colorScheme.surfaceContainer, shape = MaterialTheme.shapes.medium) {
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 13.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.progress_score, score.value.replace('.', ',')),
+                                Text(stringResource(R.string.progress_score, score.value.localizedScore()),
                                     style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 val detail = listOfNotNull(score.time, score.seriesName?.takeIf(String::isNotBlank)).joinToString(" · ")
                                 if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium,
@@ -225,6 +227,8 @@ private fun Chevron(forward: Boolean, color: Color) {
 
 @Composable
 private fun ActivityCard(range: ProgressRange, activity: PeriodActivity) {
+    val locale = LocalConfiguration.current.locales[0]
+    val shortDate = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
     val palette = MaterialTheme.colorScheme
     val totals = activity.totals
     val summary = stringResource(R.string.progress_counts, totals.trainings, totals.days)

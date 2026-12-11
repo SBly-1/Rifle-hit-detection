@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -33,6 +34,7 @@ internal fun PrivacyPolicyAction() {
         Text(stringResource(R.string.privacy_policy))
     }
     if (!open) return
+    val asset = if (LocalConfiguration.current.locales[0].language == "en") "privacy-en.html" else "privacy-ru.html"
     Dialog(onDismissRequest = { open = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding()) {
@@ -41,7 +43,7 @@ internal fun PrivacyPolicyAction() {
                         settings.blockNetworkLoads = true
                         settings.allowContentAccess = false
                         settings.allowFileAccess = false
-                        loadUrl("file:///android_asset/privacy-ru.html")
+                        loadUrl("file:///android_asset/$asset")
                     } },
                     onRelease = WebView::destroy,
                     modifier = Modifier.fillMaxWidth().weight(1f),

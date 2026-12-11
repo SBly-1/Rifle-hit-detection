@@ -14,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Shape
@@ -25,9 +26,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.room.Embedded
+import androidx.compose.ui.platform.LocalConfiguration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 data class HistoryEntry(@Embedded val training: TrainingRow, val seriesCount: Int)
 
@@ -50,8 +51,6 @@ internal fun mergeJournalHistory(persisted: List<HistoryEntry>, drafts: List<Tra
 internal fun historyByDate(entries: List<HistoryEntry>): Map<LocalDate, List<HistoryEntry>> =
     entries.groupBy { LocalDate.parse(it.training.date) }
 
-private val historyDate = DateTimeFormatter.ofPattern("d MMMM yyyy · EEEE", Locale.forLanguageTag("ru"))
-
 @Composable
 internal fun JournalHome(
     dao: JournalDao,
@@ -63,11 +62,14 @@ internal fun JournalHome(
     onOpen: (String) -> Unit,
     onProgress: () -> Unit,
     onDelete: (String) -> Unit,
+    analyticsOpen: Boolean = false,
+    onCloseAnalytics: () -> Unit = {},
 ) {
     val focus = LocalFocusManager.current
     var profileOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val tabs = rememberSaveableStateHolder()
     BackHandler(enabled = profileOpen && !settingsOpen) { profileOpen = false }
     Box(modifier, contentAlignment = Alignment.TopCenter) {
         Scaffold(
@@ -75,15 +77,16 @@ internal fun JournalHome(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                    JournalBottomBar(profileOpen,
-                        onRecords = { profileOpen = false },
+                    JournalBottomBar(profileOpen, analyticsOpen,
+                        onRecords = { profileOpen = false; onCloseAnalytics() },
+                        onAnalytics = { focus.clearFocus(); profileOpen = false; onProgress() },
                         onSettings = { focus.clearFocus(); settingsOpen = true },
-                        onProfile = { focus.clearFocus(); profileOpen = true },
+                        onProfile = { focus.clearFocus(); onCloseAnalytics(); profileOpen = true },
                     )
                 }
             },
             floatingActionButton = {
-                if (!profileOpen) FloatingActionButton(
+                if (!profileOpen && !analyticsOpen) FloatingActionButton(
                     onClick = { focus.clearFocus(); onAdd() },
                     shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -92,7 +95,12 @@ internal fun JournalHome(
                 }
             },
         ) { padding ->
-            if (profileOpen) {
+            if (analyticsOpen) {
+                tabs.SaveableStateProvider("analytics") {
+                    PeriodProgressScreen(dao, entries, Modifier.fillMaxSize().padding(padding),
+                        onBack = onCloseAnalytics, onOpen = onOpen)
+                }
+            } else if (profileOpen) {
                 Box(Modifier.padding(padding)) { JournalProfile(entries) }
             } else {
                 HistoryFeed(entries, filter, onFilterChange, onOpen, onProgress, onDelete, listState,
@@ -110,6 +118,8 @@ private fun HistoryFeed(
 ) {
     val visibleEntries = remember(entries, filter) { entries.filter { filter.matches(it.training) } }
     val days = remember(visibleEntries) { historyByDate(visibleEntries) }
+    val locale = LocalConfiguration.current.locales[0]
+    val historyDate = remember(locale) { DateTimeFormatter.ofPattern("d MMMM yyyy · EEEE", locale) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val controlsMaxHeight = maxHeight * .55f
         val controlsScroll = rememberScrollState()
@@ -189,6 +199,10 @@ internal fun JournalSettingsDialog(dao: JournalDao, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 JournalAppearancePicker()
+                HorizontalDivider()
+                JournalAccentPicker()
+                HorizontalDivider()
+                JournalLanguagePicker()
                 HorizontalDivider()
                 BackupActions(dao)
                 PrivacyPolicyAction()

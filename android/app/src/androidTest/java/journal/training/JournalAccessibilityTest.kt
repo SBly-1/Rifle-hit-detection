@@ -47,6 +47,9 @@ class JournalAccessibilityTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
+    private fun expectedDecimal(value: String): String =
+        if (context.resources.configuration.locales[0].language == "en") value else value.replace('.', ',')
+
     @Test fun coffeeThemesSwitchFromSettingsAndSurviveRelaunch() {
         val original = JournalAppearance.read(context)
         val choices = if (original == JournalAppearance.Light) listOf(JournalAppearance.Dark, JournalAppearance.Light)
@@ -80,19 +83,27 @@ class JournalAccessibilityTest {
         }
     }
 
-    @Test fun profileStaysOpenWhenThemeIsToggledFromTheBar() {
-        val original = JournalAppearance.read(context)
+    @Test fun accentChangesInSettingsAndSurvivesRelaunch() {
+        val original = JournalAccent.read(context)
+        val next = if (original == JournalAccent.Green) JournalAccent.Blue else JournalAccent.Green
+        val accentLabel = context.getString(next.label)
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 click(context.getString(R.string.nav_profile))
-                val dark = nodes().any { matches(it, context.getString(R.string.use_light_theme)) }
-                val next = if (dark) JournalAppearance.Light else JournalAppearance.Dark
-                click(context.getString(if (dark) R.string.use_light_theme else R.string.use_dark_theme))
-                awaitNode(context.getString(if (dark) R.string.use_dark_theme else R.string.use_light_theme))
-                scenario.onActivity { assertEquals(next, JournalAppearance.read(it)) }
+                assertFalse(nodes().any { matches(it, context.getString(R.string.appearance_theme)) })
+                click(context.getString(R.string.nav_settings))
+                click(accentLabel, scroll = true)
+                awaitNode(accentLabel, scroll = true) { node ->
+                    generateSequence(node) { it.parent }.any { it.isSelected || it.isChecked }
+                }
+                scenario.onActivity { assertEquals(next, JournalAccent.read(it)) }
+                click(context.getString(android.R.string.ok))
                 assertFalse(nodes().any { matches(it, context.getString(R.string.add_training)) })
                 click(context.getString(R.string.nav_records))
                 awaitNode(context.getString(R.string.add_training))
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { assertEquals(next, JournalAccent.read(it)) }
             }
         } finally {
             original.save(context)
@@ -222,7 +233,7 @@ class JournalAccessibilityTest {
                 NumberPad(chosen::set)
             }
         }) {
-            val existing = context.getString(R.string.pad_cell_value, 1, "4,5")
+            val existing = context.getString(R.string.pad_cell_value, 1, expectedDecimal("4.5"))
             assertSelected(existing)
             val newCell = context.getString(R.string.pad_new_cell)
             click(newCell)
@@ -261,7 +272,7 @@ class JournalAccessibilityTest {
             val board = context.getString(R.string.target_board)
             withScreen(screen, fontScale = 1f) {
                 val bounds = Rect().also(awaitNode(board)::getBoundsInScreen)
-                awaitNode(context.getString(R.string.target_totals, 2, "10,5"))
+                awaitNode(context.getString(R.string.target_totals, 2, expectedDecimal("10.5")))
                 for (id in listOf(R.string.mode_keyboard, R.string.mode_cells, R.string.mode_photo, R.string.mode_sheet)) {
                     assertFalse(nodes().any { matches(it, context.getString(id)) })
                 }
@@ -288,10 +299,10 @@ class JournalAccessibilityTest {
                 assertEquals(marks.map { it.resultId }, runBlocking { dao.results(series) }.takeLast(2).map { it.id })
             }
             withScreen(screen, fontScale = 1f) {
-                awaitNode(context.getString(R.string.target_totals, 4, "25,5"))
+                awaitNode(context.getString(R.string.target_totals, 4, expectedDecimal("25.5")))
                 click(context.getString(R.string.target_undo))
                 targetPoints(1)
-                awaitNode(context.getString(R.string.target_totals, 3, "20,5"))
+                awaitNode(context.getString(R.string.target_totals, 3, expectedDecimal("20.5")))
                 click(context.getString(R.string.target_old_sheet))
                 awaitNode(context.getString(R.string.photo_blank))
                 assertFalse(nodes().any { matches(it, context.getString(R.string.photo_edit_mode)) })

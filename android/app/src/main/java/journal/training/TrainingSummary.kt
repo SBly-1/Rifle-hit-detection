@@ -43,7 +43,8 @@ internal fun trainingTotals(series: List<SeriesWithScores>): TrainingTotals {
     return TrainingTotals(count, sum, average)
 }
 
-private fun BigDecimal.displayValue(): String = stripTrailingZeros().toPlainString().replace('.', ',')
+@Composable
+private fun BigDecimal.displayValue(): String = stripTrailingZeros().toPlainString().localizedScore()
 
 @Composable
 internal fun TrainingSummary(series: List<SeriesWithScores>, completed: Boolean) {

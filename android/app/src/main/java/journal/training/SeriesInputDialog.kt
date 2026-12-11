@@ -148,7 +148,8 @@ internal fun SeriesInputDialog(
 
 @Composable
 private fun TargetScores(scores: List<ResultRow>) {
-    val sum = remember(scores) { scores.sumOf { it.value.toBigDecimal() }.stripTrailingZeros().toPlainString().replace('.', ',') }
+    val sum = remember(scores) { scores.sumOf { it.value.toBigDecimal() }.stripTrailingZeros().toPlainString() }
+        .localizedScore()
     val colors = MaterialTheme.colorScheme
     val summary = stringResource(R.string.target_totals, scores.size, sum)
     Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
@@ -171,7 +172,7 @@ private fun TargetScores(scores: List<ResultRow>) {
     LazyRow(modifier = Modifier.heightIn(min = scoreHeight), state = list,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         itemsIndexed(scores, key = { _, row -> row.id }) { index, row ->
-            val value = row.value.replace('.', ',')
+            val value = row.value.localizedScore()
             val description = stringResource(R.string.pad_cell_value, index + 1, value)
             Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Text(value, Modifier.clearAndSetSemantics { contentDescription = description }

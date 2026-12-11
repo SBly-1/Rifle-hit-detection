@@ -39,7 +39,7 @@ internal fun ResultCells(results: List<ResultRow>, selectedId: String?, onSelect
     }
     LazyRow(state = list, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(results, key = { _, row -> row.id }) { index, row ->
-            val displayValue = row.value.replace('.', ',')
+            val displayValue = row.value.localizedScore()
             val label = stringResource(R.string.pad_cell_value, index + 1, displayValue)
             val active = row.id == selectedId
             FilterChip(

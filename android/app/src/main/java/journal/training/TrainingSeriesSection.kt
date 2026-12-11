@@ -96,7 +96,7 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String, completed: Boolea
                         name = row.name.orEmpty(),
                         proposedName = proposedName,
                         onEditName = ::editName,
-                        count = item.scores.size,
+                        totals = remember(item.scores) { trainingTotals(listOf(item)) },
                         photo = item.photo,
                         dao = dao,
                         onContinue = { activate(row.id) },
@@ -130,7 +130,7 @@ private fun SeriesCard(
     name: String,
     proposedName: String?,
     onEditName: (String?) -> Unit,
-    count: Int,
+    totals: TrainingTotals,
     photo: AttachmentRow?,
     dao: JournalDao,
     enabled: Boolean,
@@ -147,8 +147,7 @@ private fun SeriesCard(
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                Text(stringResource(R.string.series_count, count), style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant)
+                SeriesScoreMetrics(totals.count, totals.sum, totals.average)
             }
             Box {
                 val actionsLabel = stringResource(R.string.series_actions_for, label)

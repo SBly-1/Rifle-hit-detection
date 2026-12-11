@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -18,9 +19,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val weekday = DateTimeFormatter.ofPattern("EE", Locale.forLanguageTag("ru"))
 
 @Composable
 internal fun WeekOverview(entries: List<HistoryEntry>, onProgress: () -> Unit) {
@@ -59,6 +57,8 @@ internal fun WeekOverview(entries: List<HistoryEntry>, onProgress: () -> Unit) {
 @Composable
 private fun WeekBars(first: LocalDate, today: LocalDate, counts: List<Int>, modifier: Modifier) {
     val colors = MaterialTheme.colorScheme
+    val locale = LocalConfiguration.current.locales[0]
+    val weekday = remember(locale) { DateTimeFormatter.ofPattern("EE", locale) }
     val spoken = counts.mapIndexed { i, n ->
         stringResource(R.string.history_day_total, first.plusDays(i.toLong()).format(weekday), n)
     }.joinToString(", ")
