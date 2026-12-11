@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun TrainingSeriesSection(dao: JournalDao, trainingId: String, completed: Boolean) {
+fun TrainingSeriesSection(dao: JournalDao, trainingId: String) {
     key(trainingId) {
         val series by remember(dao, trainingId) { dao.observeSeriesWithScores(trainingId) }
             .collectAsState(initial = null)
@@ -70,7 +70,7 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String, completed: Boolea
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            series?.let { TrainingSummary(it, completed) }
+            series?.let { TrainingSummary(it) }
             FlowRow(
                 Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically,

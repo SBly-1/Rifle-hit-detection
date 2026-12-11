@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PhotoViewerGestureTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
+    private val context = instrumentation.targetContext.withJournalLanguage()
 
     @Test fun pinchZoomsInViewModeAndScaleControlsRemainAccessible() {
         val frame = AtomicReference<PhotoFrame>()

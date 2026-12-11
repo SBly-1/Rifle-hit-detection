@@ -18,7 +18,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PeriodProgressUiTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
+    private val context = instrumentation.targetContext.withJournalLanguage()
 
     @Test
     fun selectedExerciseOpensExactSourceAndBackRestoresMonth(): Unit = runBlocking {
@@ -29,11 +29,12 @@ class PeriodProgressUiTest {
             val title = "Растяжка"
             dao.insertTraining(TrainingRow("balance", today.toString(), "Баланс", completed = true))
             dao.insertTraining(TrainingRow("a", today.toString(), title, note = "Первая запись", completed = true))
-            dao.insertTraining(TrainingRow("b", today.toString(), title, note = "Вторая запись", completed = true))
+            dao.insertTraining(TrainingRow("b", today.toString(), title, note = "Вторая запись", completed = false))
             dao.appendResults(dao.addSeries("a", null), listOf("8"))
             dao.appendResults(dao.addSeries("b", null), listOf("0"))
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { it.setContent { MaterialTheme { TrainingJournal(dao) } } }
+                await("Баланс")
                 click(context.getString(R.string.period_progress))
                 click(context.getString(R.string.progress_month))
                 click(context.getString(R.string.progress_exercise, "Баланс"))

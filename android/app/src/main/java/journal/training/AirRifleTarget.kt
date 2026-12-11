@@ -50,21 +50,22 @@ internal object AirRifleTarget {
     }
 }
 
-private const val touchZoom = 2.5f
+private const val touchZoom = 1.75f
 private val targetInk = Color(0xFF302C28)
 private val markColor = Color(0xFFCC532F)
 
 // Size the centered square so that its margins also fit the preview at every edge.
 private class TargetViewport(width: Int, height: Int, clearance: Float) {
     private val zoomedRadiusFraction = AirRifleTarget.pelletRadiusFraction * touchZoom
-    private val rightShift = clearance * .8f
+    private val rightShift = clearance * .3f
     // At the right edge the margin must fit the shift and one radius. At the top
     // it must fit the finger clearance and the entire diameter. Allow a pixel for rounding.
     private val side = floor(minOf(
         (width - 2f * (rightShift + 1f)) / (1f + 2f * zoomedRadiusFraction),
         (height - 2f * (clearance + 1f)) / (1f + 4f * zoomedRadiusFraction),
     )).coerceAtLeast(0f)
-    private val offset = Offset(rightShift, -(side * zoomedRadiusFraction + clearance))
+    private val previewRadius = side * zoomedRadiusFraction
+    private val offset = Offset(rightShift, -(previewRadius + minOf(clearance, previewRadius * .6f)))
     private val left = ((width - side) / 2).roundToInt()
     private val top = ((height - side) / 2).roundToInt()
     val sheet = PhotoFrame(left.toFloat(), top.toFloat(), side, side)
@@ -85,7 +86,7 @@ internal fun AirRifleTargetBoard(
     BoxWithConstraints(modifier) {
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val clearance = minOf(with(density) { 18.dp.toPx() }, minOf(width, height) * .1f)
+        val clearance = minOf(with(density) { 18.dp.toPx() }, minOf(width, height) * .05f)
         val viewport = remember(width, height, clearance) { TargetViewport(width, height, clearance) }
         val side = viewport.sheet.width
         if (side <= 0f) return@BoxWithConstraints

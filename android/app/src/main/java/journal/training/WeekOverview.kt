@@ -30,7 +30,7 @@ internal fun WeekOverview(entries: List<HistoryEntry>, onProgress: () -> Unit) {
     Surface(onClick = onProgress, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
         color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text(stringResource(R.string.history_week_completed), style = MaterialTheme.typography.labelLarge,
+            Text(stringResource(R.string.history_week_trainings), style = MaterialTheme.typography.labelLarge,
                 color = colors.onPrimaryContainer)
             val total: @Composable () -> Unit = {
                 Text(counts.sum().toString(), fontWeight = FontWeight.Medium, fontSize = 48.sp,

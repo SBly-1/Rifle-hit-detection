@@ -45,13 +45,13 @@ class PeriodProgressTest {
             dao.addMark(series, MarkPage.Sheet, .2, .5)
             val history = dao.observeHistory()
             val scores = dao.observePeriodScores(week.first.toString(), week.endExclusive.toString(), exercise)
-            assertEquals(PeriodCounts(2, 1), periodCounts(history.first(), week))
-            assertEquals(listOf("8", "0"), scores.first().map { it.value })
+            assertEquals(PeriodCounts(3, 1), periodCounts(history.first(), week))
+            assertEquals(listOf("8", "0", "7"), scores.first().map { it.value })
 
             create("other", "2025-01-03", "Баланс", true, "6")
             create("sunday", "2025-01-05", exercise, true, "2.5")
-            assertEquals(PeriodCounts(4, 3), periodCounts(history.first(), week))
-            assertEquals(listOf("A" to "8", "A" to "0", "sunday" to "2.5"),
+            assertEquals(PeriodCounts(5, 3), periodCounts(history.first(), week))
+            assertEquals(listOf("A" to "8", "A" to "0", "C" to "7", "sunday" to "2.5"),
                 scores.first().map { it.trainingId to it.value })
 
             val another = dao.addSeries("A", "Archived series")

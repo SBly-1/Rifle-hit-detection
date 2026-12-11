@@ -7,7 +7,7 @@
     <string name="import_skip">Сохранить местные версии</string>
     <string name="import_replace">Заменить отличающиеся записи</string>
     <string name="import_failed">Не удалось импортировать архив. Проверьте файл и свободное место.</string>
-    <string name="import_recovery">Не удалось восстановить черновики. Освободите место и повторите.</string>
+    <string name="import_recovery">Не удалось восстановить последние изменения. Освободите место и повторите.</string>
     <string name="import_retry">Повторить восстановление</string>
     <string name="import_done">Добавлено: %1$d. Заменено: %2$d. Пропущено: %3$d.</string>
 </resources>

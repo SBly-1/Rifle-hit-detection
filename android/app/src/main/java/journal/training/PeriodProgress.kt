@@ -97,14 +97,13 @@ internal fun periodActivity(history: List<HistoryEntry>, range: ProgressRange): 
     val start = range.first.toEpochDay()
     val daily = IntArray((range.endExclusive.toEpochDay() - start).toInt())
     for ((training) in history) {
-        if (!training.completed) continue
         val offset = LocalDate.parse(training.date).toEpochDay() - start
         if (offset >= 0 && offset < daily.size) daily[offset.toInt()]++
     }
     return PeriodActivity(daily.toList())
 }
 
-// A completed training counts once, including a training with no scores.
+// A training counts once, including a training with no scores.
 internal fun periodCounts(history: List<HistoryEntry>, range: ProgressRange): PeriodCounts =
     periodActivity(history, range).totals
 
@@ -125,7 +124,7 @@ internal fun PeriodProgressScreen(
     val range = remember(period, anchor) { period.range(LocalDate.parse(anchor)) }
     val activity = remember(history, range) { periodActivity(history, range) }
     val exercises = remember(history) {
-        history.map { it.training }.filter { it.completed }.map { it.title }.distinct().sorted()
+        history.map { it.training.title }.filter { it.isNotBlank() }.distinct().sorted()
     }
     val exercise = preferredExercise?.takeIf { it in exercises } ?: exercises.firstOrNull()
     val scores: List<PeriodScore>? = if (exercise == null) emptyList() else key(dao, range, exercise) {

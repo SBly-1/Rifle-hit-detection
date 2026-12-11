@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Small, private editing buffers. Saved cards and their completed status belong to Room. */
+/** Small, private editing buffers. Saved training records belong to Room. */
 internal class TrainingDraftStore(context: Context) {
     private val app = context.applicationContext
     private val buffers = app.getSharedPreferences("journal-editing", Context.MODE_PRIVATE)
@@ -15,7 +15,7 @@ internal class TrainingDraftStore(context: Context) {
     // A force-stop may arrive between two keystrokes, before onStop or a queued write.
     private fun SharedPreferences.Editor.persist(): Boolean {
         val saved = commit()
-        if (!saved) Toast.makeText(app, R.string.draft_write_failed, Toast.LENGTH_LONG).show()
+        if (!saved) Toast.makeText(app.withJournalLanguage(), R.string.draft_write_failed, Toast.LENGTH_LONG).show()
         return saved
     }
 

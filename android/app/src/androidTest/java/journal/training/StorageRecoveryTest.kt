@@ -30,7 +30,7 @@ class StorageRecoveryTest {
         val name = "upgrade-$token.db"
         val root = File(context.cacheDir, "upgrade-$token")
         val photo = AttachmentRow("photo", "series", "example.photo")
-        val training = TrainingRow(token, "2024-02-29", "Прогулка", "00:00")
+        val training = TrainingRow(token, "2024-02-29", "Прогулка", "00:00", completed = false)
         val drafts = TrainingDraftStore(context)
         val store = SeriesPhotos(root)
         val bytes = png()

@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Журнал тренировок</string>
+    <string name="app_name" translatable="false">Target Log</string>
     <string name="empty_journal">Тренировок пока нет</string>
     <string name="add_training">Добавить тренировку</string>
     <string name="new_training">Новая тренировка</string>

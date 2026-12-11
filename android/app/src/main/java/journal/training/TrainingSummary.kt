@@ -47,19 +47,19 @@ internal fun trainingTotals(series: List<SeriesWithScores>): TrainingTotals {
 private fun BigDecimal.displayValue(): String = stripTrailingZeros().toPlainString().localizedScore()
 
 @Composable
-internal fun TrainingSummary(series: List<SeriesWithScores>, completed: Boolean) {
+internal fun TrainingSummary(series: List<SeriesWithScores>) {
     val totals = remember(series) { trainingTotals(series) }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        color = if (completed) colors.primaryContainer else colors.surfaceContainerLow,
-        contentColor = if (completed) colors.onPrimaryContainer else colors.onSurface,
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                stringResource(if (completed) R.string.training_summary else R.string.draft_summary),
+                stringResource(R.string.training_summary),
                 modifier = Modifier.semantics { heading() }, style = type.titleLarge,
             )
             HorizontalDivider(color = colors.outlineVariant)

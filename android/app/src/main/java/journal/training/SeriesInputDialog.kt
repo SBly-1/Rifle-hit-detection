@@ -94,7 +94,7 @@ internal fun SeriesInputDialog(
                     }
                 }
                 HorizontalDivider()
-                BoxWithConstraints(Modifier.widthIn(max = 860.dp).fillMaxSize().padding(12.dp)) {
+                BoxWithConstraints(Modifier.widthIn(max = 860.dp).fillMaxSize().padding(vertical = 12.dp)) {
                     val landscape = maxWidth > maxHeight
                     val board: @Composable (Modifier) -> Unit = { modifier ->
                         AirRifleTargetBoard(marks.orEmpty(), ready && marks != null && scores != null,
@@ -124,7 +124,7 @@ internal fun SeriesInputDialog(
                     if (landscape) {
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                             board(Modifier.weight(1.3f).fillMaxHeight())
-                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                            Column(Modifier.weight(1f).padding(end = 12.dp).verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TargetScores(scores.orEmpty())
                                 details()
@@ -133,9 +133,9 @@ internal fun SeriesInputDialog(
                     } else {
                         val panelLimit = maxHeight * .42f
                         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TargetScores(scores.orEmpty())
+                            Box(Modifier.padding(horizontal = 12.dp)) { TargetScores(scores.orEmpty()) }
                             board(Modifier.fillMaxWidth().weight(1f))
-                            Column(Modifier.fillMaxWidth().heightIn(max = panelLimit).verticalScroll(rememberScrollState()),
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).heightIn(max = panelLimit).verticalScroll(rememberScrollState()),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)) { details() }
                         }
                     }

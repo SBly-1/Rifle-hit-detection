@@ -58,7 +58,7 @@ abstract class JournalDao : ImportQueries() {
         FROM results AS r
         JOIN series AS s ON s.id = r.seriesId
         JOIN trainings AS t ON t.id = s.trainingId
-        WHERE t.completed = 1 AND t.date >= :firstDay AND t.date < :endExclusive
+        WHERE t.date >= :firstDay AND t.date < :endExclusive
           AND t.title = :exercise
         ORDER BY t.date, t.time, t.id, s.position, r.position
     """)

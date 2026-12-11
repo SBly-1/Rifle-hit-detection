@@ -20,7 +20,7 @@ class JournalHistoryTest {
             val oldDate = LocalDate.of(2026, 12, 8)
             val newDate = oldDate.plusDays(1)
             val evening = TrainingRow("a", oldDate.toString(), "Занятие", time = "20:35", completed = true)
-            val morning = TrainingRow("b", oldDate.toString(), "Занятие", time = "00:00")
+            val morning = TrainingRow("b", oldDate.toString(), "Занятие", time = "00:00", completed = false)
             val localOnly = TrainingRow("c", oldDate.toString(), "Занятие")
             dao.insertTraining(evening)
             dao.insertTraining(morning)
@@ -29,24 +29,23 @@ class JournalHistoryTest {
             val removable = dao.addSeries(morning.id, null)
 
             suspend fun groups(vararg overlays: TrainingRow): Map<LocalDate, List<HistoryEntry>> =
-                historyByDate(mergeJournalHistory(dao.observeHistory().first(), overlays.toList()))
+                mergeJournalHistory(dao.observeHistory().first(), overlays.toList()).groupBy { LocalDate.parse(it.training.date) }
 
             val day = groups(localOnly).getValue(oldDate)
             assertEquals(listOf(evening, morning, localOnly), day.map { it.training })
             assertEquals(listOf(1, 2, 0), day.map { it.seriesCount })
 
             val moved = morning.copy(date = newDate.toString())
-            // Even before saving, the editable card moves. A stale overlay cannot move a completed card.
-            val preview = groups(moved, localOnly, evening.copy(date = newDate.toString(), completed = false))
-            assertEquals(listOf(newDate, oldDate), preview.keys.toList())
-            assertEquals(listOf(HistoryEntry(moved, 2)), preview.getValue(newDate))
-            assertEquals(listOf(evening, localOnly), preview.getValue(oldDate).map { it.training })
+            val preview = groups(moved, localOnly, evening.copy(date = newDate.toString()))
+            assertEquals(listOf(oldDate), preview.keys.toList())
+            assertEquals(day, preview.getValue(oldDate))
 
             dao.updateTraining(moved)
             dao.deleteSeries(removable)
             val saved = groups(localOnly)
+            assertEquals(listOf(newDate, oldDate), saved.keys.toList())
             assertEquals(listOf(HistoryEntry(moved, 1)), saved.getValue(newDate))
-            assertEquals(preview.getValue(oldDate), saved.getValue(oldDate))
+            assertEquals(listOf(evening, localOnly), saved.getValue(oldDate).map { it.training })
         } finally {
             db.close()
         }

@@ -33,7 +33,7 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun SwipeToRevealDelete(
-    modifier: Modifier, onOpen: () -> Unit, onDelete: () -> Unit,
+    modifier: Modifier, closeRevealedRows: MutableList<() -> Unit>, onOpen: () -> Unit, onDelete: () -> Unit,
     content: @Composable (Modifier, Shape, onClick: () -> Unit) -> Unit,
 ) {
     val label = stringResource(R.string.delete_training_confirm)
@@ -51,6 +51,14 @@ internal fun SwipeToRevealDelete(
     }
     val scope = rememberCoroutineScope()
     val exposed by remember(state) { derivedStateOf { state.requireOffset() < 0f } }
+    fun close() {
+        scope.launch { state.animateTo(false) }
+    }
+    if (exposed) DisposableEffect(closeRevealedRows, state) {
+        val dismiss = { close() }
+        closeRevealedRows.add(dismiss)
+        onDispose { closeRevealedRows.remove(dismiss) }
+    }
     val outline = RoundedCornerShape(18.dp)
     Box(modifier.fillMaxWidth().clip(outline)
         .background(if (exposed) MaterialTheme.colorScheme.errorContainer else Color.Transparent)
@@ -74,7 +82,7 @@ internal fun SwipeToRevealDelete(
             })
         }
         content(card, if (exposed) RectangleShape else outline) {
-            if (exposed) scope.launch { state.animateTo(false) } else onOpen()
+            if (exposed) close() else onOpen()
         }
     }
 }

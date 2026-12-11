@@ -34,7 +34,7 @@ internal fun summarizeSeries(rows: List<SeriesScoreRow>): List<SeriesScores> =
 internal fun seriesInPeriod(records: List<SeriesScores>, range: ProgressRange, exercise: String?): List<SeriesScores> =
     records.filter { item ->
         val date = LocalDate.parse(item.series.date)
-        item.series.completed && item.series.exercise == exercise && item.count > 0 &&
+        item.series.exercise == exercise && item.count > 0 &&
             date >= range.first && date < range.endExclusive
     }.sortedWith(compareBy({ it.series.date }, { it.series.time }, { it.series.trainingId }, { it.series.position }))
 

@@ -31,7 +31,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class StorageRetryUiTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
-    private val context = instrumentation.targetContext
+    private val context = instrumentation.targetContext.withJournalLanguage()
 
     @Test
     fun retryStoresOriginalPhotoOnceWithoutReopeningPicker(): Unit = runBlocking {
