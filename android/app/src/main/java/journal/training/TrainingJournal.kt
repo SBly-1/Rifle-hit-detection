@@ -7,6 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -82,7 +87,12 @@ internal fun TrainingJournal(dao: JournalDao) {
         }
     }
     when (recovered) {
-        true -> JournalDeletionGate(dao, drafts) { refreshRequests -> JournalScreens(dao, drafts, refreshRequests) }
+        true -> {
+            val history = remember(dao) { dao.observeHistory() }.collectAsState(initial = null)
+            JournalDeletionGate(dao, drafts, history) { pending, refreshRequests ->
+                JournalScreens(dao, drafts, history.value, pending, refreshRequests)
+            }
+        }
         false -> Column {
             Text(stringResource(R.string.import_recovery))
             TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.import_retry)) }
@@ -92,20 +102,21 @@ internal fun TrainingJournal(dao: JournalDao) {
 }
 
 @Composable
-private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshRequests: () -> Unit) {
+private fun JournalScreens(
+    dao: JournalDao, drafts: TrainingDraftStore, history: List<HistoryEntry>?, pending: Set<String>, refreshRequests: () -> Unit,
+) {
     var newId by rememberSaveable { mutableStateOf<String?>(null) }
     var newDate by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable(stateSaver = HistoryFilter.saver) { mutableStateOf(HistoryFilter()) }
     val importRefresh by ImportRecovery.refresh.collectAsState()
     LaunchedEffect(importRefresh) { refreshRequests() }
-    val history by remember(dao) { dao.observeHistory() }.collectAsState(initial = null)
+    val rows = remember(history, pending) { history?.filterNot { it.training.id in pending } }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var progressOpen by rememberSaveable { mutableStateOf(false) }
     val screenState = rememberSaveableStateHolder()
 
     Scaffold { insets ->
         val content = Modifier.fillMaxSize().padding(insets).consumeWindowInsets(insets).imePadding()
-        val rows = history
         val id = selectedId
         when {
             rows == null -> Column(content.padding(24.dp)) { CircularProgressIndicator() }
@@ -114,9 +125,14 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
                     onBack = { progressOpen = false }, onOpen = { selectedId = it })
             }
             id == null -> screenState.SaveableStateProvider("history") {
-                HistoryList(
-                    entries = remember(rows, importRefresh) { mergeJournalHistory(rows, drafts.cards()) },
-                    modifier = content,
+                JournalHome(
+                    dao = dao,
+                    entries = remember(rows, importRefresh, pending) {
+                        mergeJournalHistory(rows, drafts.cards().filterNot { it.id in pending })
+                    },
+                    modifier = Modifier.fillMaxSize().windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+                    ).imePadding(),
                     filter = filter,
                     onFilterChange = { filter = it },
                     onAdd = {
@@ -126,10 +142,10 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
                     },
                     onOpen = { selectedId = it },
                     onProgress = { progressOpen = true },
-                    additionalActions = { BackupActions(dao) },
+                    onDelete = { trainingId -> if (drafts.requestDeletion(trainingId)) refreshRequests() },
                 )
             }
-            id != newId && rows.none { it.training.id == id } && drafts.card(id) == null -> {
+            id in pending || (id != newId && rows.none { it.training.id == id } && drafts.card(id) == null) -> {
                 LaunchedEffect(id) { selectedId = null }
             }
             else -> TrainingForm(
