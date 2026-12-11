@@ -12,8 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.FirstBaseline
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -24,7 +22,6 @@ import androidx.room.Embedded
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.roundToInt
 
 data class HistoryEntry(@Embedded val training: TrainingRow, val seriesCount: Int)
 
@@ -70,15 +67,8 @@ internal fun HistoryList(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 item(key = "header") {
-                    val titleStyle = MaterialTheme.typography.headlineMedium
-                    val iconSize = with(LocalDensity.current) { titleStyle.fontSize.toDp() }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        // The bottom stroke ends at y=20 in the 24-unit viewport.
-                        Icon(painterResource(R.drawable.ic_history_menu), contentDescription = null,
-                            modifier = Modifier.size(iconSize).alignBy { (it.measuredHeight * 20f / 24f).roundToInt() })
-                        Text(stringResource(R.string.app_name), Modifier.weight(1f).alignBy(FirstBaseline).semantics { heading() },
-                            style = titleStyle)
-                    }
+                    Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium)
                 }
                 item(key = "filters") {
                     HistoryControls(filter, onFilterChange)
