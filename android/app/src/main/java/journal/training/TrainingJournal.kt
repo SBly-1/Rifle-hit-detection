@@ -114,7 +114,8 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
                     onBack = { progressOpen = false }, onOpen = { selectedId = it })
             }
             id == null -> screenState.SaveableStateProvider("history") {
-                HistoryList(
+                JournalHome(
+                    dao = dao,
                     entries = remember(rows, importRefresh) { mergeJournalHistory(rows, drafts.cards()) },
                     modifier = content,
                     filter = filter,

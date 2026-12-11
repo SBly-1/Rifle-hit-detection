@@ -51,13 +51,6 @@ class JournalAccessibilityTest {
         val original = JournalAppearance.read(context)
         val choices = if (original == JournalAppearance.Light) listOf(JournalAppearance.Dark, JournalAppearance.Light)
             else listOf(JournalAppearance.Light, JournalAppearance.Dark)
-        fun showSettings(scenario: ActivityScenario<MainActivity>) {
-            awaitNode(context.getString(R.string.history_calendar))
-            assertFalse(nodes().any { matches(it, context.getString(R.string.history_tools)) })
-            scenario.onActivity { activity ->
-                activity.setContent { JournalTheme { JournalSettingsDialog(JournalDatabase.get(activity).journalDao()) {} } }
-            }
-        }
         fun assertChoice(scenario: ActivityScenario<MainActivity>, choice: JournalAppearance) {
             awaitNode(context.getString(choice.label)) { node ->
                 generateSequence(node) { it.parent }.any { it.isSelected || it.isChecked }
@@ -70,19 +63,36 @@ class JournalAccessibilityTest {
         }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                showSettings(scenario)
+                click(context.getString(R.string.nav_settings))
                 for (choice in choices) {
                     click(context.getString(choice.label))
-                    showSettings(scenario)
                     assertChoice(scenario, choice)
                 }
             }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                showSettings(scenario)
+                click(context.getString(R.string.nav_settings))
                 assertChoice(scenario, choices.last())
                 click(context.getString(R.string.theme_system))
-                showSettings(scenario)
                 assertChoice(scenario, JournalAppearance.System)
+            }
+        } finally {
+            original.save(context)
+        }
+    }
+
+    @Test fun profileStaysOpenWhenThemeIsToggledFromTheBar() {
+        val original = JournalAppearance.read(context)
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                click(context.getString(R.string.nav_profile))
+                val dark = nodes().any { matches(it, context.getString(R.string.use_light_theme)) }
+                val next = if (dark) JournalAppearance.Light else JournalAppearance.Dark
+                click(context.getString(if (dark) R.string.use_light_theme else R.string.use_dark_theme))
+                awaitNode(context.getString(if (dark) R.string.use_dark_theme else R.string.use_light_theme))
+                scenario.onActivity { assertEquals(next, JournalAppearance.read(it)) }
+                assertFalse(nodes().any { matches(it, context.getString(R.string.add_training)) })
+                click(context.getString(R.string.nav_records))
+                awaitNode(context.getString(R.string.add_training))
             }
         } finally {
             original.save(context)

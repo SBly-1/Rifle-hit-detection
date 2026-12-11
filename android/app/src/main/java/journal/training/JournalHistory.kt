@@ -1,15 +1,19 @@
 package journal.training
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -47,7 +51,8 @@ internal fun historyByDate(entries: List<HistoryEntry>): Map<LocalDate, List<His
 private val historyDate = DateTimeFormatter.ofPattern("d MMMM yyyy · EEEE", Locale.forLanguageTag("ru"))
 
 @Composable
-internal fun HistoryList(
+internal fun JournalHome(
+    dao: JournalDao,
     entries: List<HistoryEntry>,
     modifier: Modifier,
     filter: HistoryFilter,
@@ -56,86 +61,99 @@ internal fun HistoryList(
     onOpen: (String) -> Unit,
     onProgress: () -> Unit,
 ) {
-    val visibleEntries = remember(entries, filter) { entries.filter { filter.matches(it.training) } }
-    val days = remember(visibleEntries) { historyByDate(visibleEntries) }
     val focus = LocalFocusManager.current
+    var profileOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    BackHandler(enabled = profileOpen && !settingsOpen) { profileOpen = false }
     Box(modifier, contentAlignment = Alignment.TopCenter) {
         Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-            LazyColumn(
-                Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "header") {
-                    Text(stringResource(R.string.app_name), Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium)
-                }
-                item(key = "filters") {
-                    HistoryControls(filter, onFilterChange)
-                }
-                if (!filter.active) item(key = "week") { WeekOverview(entries, onProgress) }
-                item(key = "history-heading") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            Box(Modifier.fillMaxWidth().weight(1f)) {
+                if (profileOpen) {
+                    JournalProfile(entries)
+                } else {
+                    HistoryFeed(entries, filter, onFilterChange, onOpen, onProgress, listState)
+                    FloatingActionButton(
+                        onClick = { focus.clearFocus(); onAdd() },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 12.dp),
+                        shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                stringResource(R.string.history_section),
-                                Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineSmall,
-                            )
-                            if (filter.active && visibleEntries.isNotEmpty()) {
-                                Text(
-                                    stringResource(R.string.history_results_count, visibleEntries.size),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        if (filter.active) IconButton(onClick = onProgress) {
-                            Icon(painterResource(R.drawable.ic_history_progress), stringResource(R.string.period_progress))
-                        }
-                    }
-                }
-                if (days.isEmpty()) item(key = "empty") {
-                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(stringResource(if (filter.active) R.string.history_no_matches else R.string.empty_journal),
-                                style = MaterialTheme.typography.titleMedium)
-                            if (!filter.active) Text(stringResource(R.string.history_empty_hint),
-                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                }
-                for ((date, dayEntries) in days) {
-                    item(key = "day/$date", contentType = "day") {
-                        Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(date.format(historyDate), Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                        }
-                    }
-                    items(dayEntries, key = { "training/${it.training.id}" }, contentType = { "training" }) { entry ->
-                        HistoryCard(entry, onOpen)
+                        Icon(painterResource(R.drawable.ic_history_plus), stringResource(R.string.add_training))
                     }
                 }
             }
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.fillMaxWidth()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Button(
-                        onClick = { focus.clearFocus(); onAdd() },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
-                            .heightIn(min = 54.dp),
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_history_plus), null, Modifier.size(20.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text(stringResource(R.string.add_training), style = MaterialTheme.typography.titleMedium)
+            JournalBottomBar(profileOpen,
+                onRecords = { profileOpen = false },
+                onSettings = { focus.clearFocus(); settingsOpen = true },
+                onProfile = { focus.clearFocus(); profileOpen = true },
+            )
+        }
+    }
+    if (settingsOpen) JournalSettingsDialog(dao) { settingsOpen = false }
+}
+
+@Composable
+private fun HistoryFeed(
+    entries: List<HistoryEntry>, filter: HistoryFilter, onFilterChange: (HistoryFilter) -> Unit,
+    onOpen: (String) -> Unit, onProgress: () -> Unit, listState: LazyListState,
+) {
+    val visibleEntries = remember(entries, filter) { entries.filter { filter.matches(it.training) } }
+    val days = remember(visibleEntries) { historyByDate(visibleEntries) }
+    LazyColumn(
+        Modifier.fillMaxSize(), state = listState,
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 86.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "filters") {
+            HistoryControls(filter, onFilterChange)
+        }
+        if (!filter.active) item(key = "week") { WeekOverview(entries, onProgress) }
+        item(key = "history-heading") {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        stringResource(R.string.history_section),
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    if (filter.active && visibleEntries.isNotEmpty()) {
+                        Text(
+                            stringResource(R.string.history_results_count, visibleEntries.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
+                if (filter.active) IconButton(onClick = onProgress) {
+                    Icon(painterResource(R.drawable.ic_history_progress), stringResource(R.string.period_progress))
+                }
+            }
+        }
+        if (days.isEmpty()) item(key = "empty") {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(stringResource(if (filter.active) R.string.history_no_matches else R.string.empty_journal),
+                        style = MaterialTheme.typography.titleMedium)
+                    if (!filter.active) Text(stringResource(R.string.history_empty_hint),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        for ((date, dayEntries) in days) {
+            item(key = "day/$date", contentType = "day") {
+                Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(date.format(historyDate), Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+            items(dayEntries, key = { "training/${it.training.id}" }, contentType = { "training" }) { entry ->
+                HistoryCard(entry, onOpen)
             }
         }
     }

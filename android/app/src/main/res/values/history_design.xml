@@ -6,4 +6,11 @@
     <string name="history_day_total">%1$s — %2$d</string>
     <string name="pad_append_next">Добавление в новую ячейку</string>
     <string name="pad_replace_selected">Замена значения в ячейке %d</string>
+    <string name="nav_records">Записи</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="nav_profile">Профиль</string>
+    <string name="nav_theme">Тема</string>
+    <string name="use_light_theme">Включить светлую тему</string>
+    <string name="use_dark_theme">Включить тёмную тему</string>
+    <string name="profile_training_count">Тренировок: %1$d</string>
 </resources>
