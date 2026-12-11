@@ -58,7 +58,8 @@ internal fun HistoryList(
     onProgress: () -> Unit,
     additionalActions: @Composable () -> Unit = {},
 ) {
-    val days = remember(entries, filter) { historyByDate(entries.filter { filter.matches(it.training) }) }
+    val visibleEntries = remember(entries, filter) { entries.filter { filter.matches(it.training) } }
+    val days = remember(visibleEntries) { historyByDate(visibleEntries) }
     var toolsOpen by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     Box(modifier, contentAlignment = Alignment.TopCenter) {
@@ -72,20 +73,37 @@ internal fun HistoryList(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.app_name), Modifier.weight(1f).semantics { heading() },
                             style = MaterialTheme.typography.headlineMedium)
-                        if (filter.active) IconButton(onClick = onProgress) {
-                            Icon(painterResource(R.drawable.ic_history_progress), stringResource(R.string.period_progress))
-                        }
                         FilledTonalIconButton(onClick = { toolsOpen = true }) {
                             Icon(painterResource(R.drawable.ic_history_tools), stringResource(R.string.history_tools))
                         }
                     }
                 }
-                if (!filter.active) item(key = "week") { WeekOverview(entries, onProgress) }
                 item(key = "filters") {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(stringResource(R.string.history_section), Modifier.semantics { heading() },
-                            style = MaterialTheme.typography.headlineSmall)
-                        HistoryControls(filter, onFilterChange)
+                    HistoryControls(filter, onFilterChange)
+                }
+                if (!filter.active) item(key = "week") { WeekOverview(entries, onProgress) }
+                item(key = "history-heading") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                stringResource(R.string.history_section),
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            if (filter.active && visibleEntries.isNotEmpty()) {
+                                Text(
+                                    stringResource(R.string.history_results_count, visibleEntries.size),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        if (filter.active) IconButton(onClick = onProgress) {
+                            Icon(painterResource(R.drawable.ic_history_progress), stringResource(R.string.period_progress))
+                        }
                     }
                 }
                 if (days.isEmpty()) item(key = "empty") {
@@ -112,12 +130,20 @@ internal fun HistoryList(
                     }
                 }
             }
-            Button(onClick = { focus.clearFocus(); onAdd() },
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).heightIn(min = 54.dp),
-                shape = MaterialTheme.shapes.large) {
-                Icon(painterResource(R.drawable.ic_history_plus), null, Modifier.size(20.dp))
-                Spacer(Modifier.width(10.dp))
-                Text(stringResource(R.string.add_training), style = MaterialTheme.typography.titleMedium)
+            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                Column(Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Button(
+                        onClick = { focus.clearFocus(); onAdd() },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)
+                            .heightIn(min = 54.dp),
+                        shape = MaterialTheme.shapes.large,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_history_plus), null, Modifier.size(20.dp))
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.add_training), style = MaterialTheme.typography.titleMedium)
+                    }
+                }
             }
         }
     }
