@@ -1,33 +1,32 @@
 package journal.training
 
+import android.database.sqlite.SQLiteException
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-
-private enum class InputMethod(val label: Int) {
-    Keyboard(R.string.mode_keyboard), Cells(R.string.mode_cells), Photo(R.string.mode_photo), Sheet(R.string.mode_sheet)
-}
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SeriesInputDialog(
@@ -38,219 +37,145 @@ internal fun SeriesInputDialog(
     label: String,
     onClose: () -> Unit,
 ) {
-    var method by remember(seriesId) {
-        mutableStateOf(InputMethod.entries.find { it.name == drafts.seriesValue(trainingId, "$seriesId/method") }
-            ?: InputMethod.Keyboard)
+    val marks by remember(dao, seriesId) { dao.observeMarks(seriesId, MarkPage.Target) }.collectAsState(initial = null)
+    val scores by remember(dao, seriesId) { dao.observeResults(seriesId) }.collectAsState(initial = null)
+    val oldSheet by remember(dao, seriesId) { dao.observeMarks(seriesId, MarkPage.Sheet) }.collectAsState(initial = emptyList())
+    var viewingSheet by rememberSaveable(seriesId) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val writes = remember(seriesId) { Mutex() }
+    var writing by remember(seriesId) { mutableIntStateOf(0) }
+    var writeFailed by remember(seriesId) { mutableStateOf(false) }
+    var ready by remember(seriesId) { mutableStateOf(false) }
+    var retry by remember(seriesId) { mutableIntStateOf(0) }
+    LaunchedEffect(dao, seriesId, retry) {
+        try {
+            drafts.finishPendingScoreWrites(dao, trainingId, seriesId)
+            ready = true
+            writeFailed = false
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            writeFailed = true
+        }
     }
-    var input by remember(seriesId) {
-        drafts.prepareModeDrafts(trainingId, seriesId, method.name)
-        val old = drafts.seriesValue(trainingId, "$seriesId/input").orEmpty()
-        val (start, end) = drafts.caret(trainingId, seriesId, old.length)
-        mutableStateOf(TextFieldValue(old, TextRange(start, end)))
-    }
-    val text = input.text
-    val auxiliaryKey = "$seriesId/${method.name}/input"
-    var auxiliary by remember(seriesId, method) {
-        mutableStateOf(drafts.seriesValue(trainingId, auxiliaryKey).orEmpty())
-    }
-    val loaded by remember(dao, seriesId) { dao.observeResults(seriesId) }.collectAsState(initial = null)
-    val results = loaded.orEmpty()
-    var submission by remember(seriesId) { mutableStateOf(drafts.pendingScores(trainingId, seriesId)) }
-    var retry by remember { mutableStateOf(0) }
-    var submitFailed by remember { mutableStateOf(false) }
-    val selectionKey = "$seriesId/selection"
-    var selectedId by remember(trainingId, seriesId) {
-        mutableStateOf(drafts.seriesValue(trainingId, selectionKey))
-    }
-    fun selectCell(id: String?) {
-        if (drafts.putSeriesValue(trainingId, selectionKey, id)) selectedId = id
-    }
-    fun activeCell(): String? = selectedId?.takeIf { id -> results.any { it.id == id } }
-    val padQueue = remember(trainingId, seriesId) { PadQueue(drafts, trainingId, seriesId) }
-    var padFailed by remember { mutableStateOf(false) }
-    var padRetry by remember { mutableStateOf(0) }
-    val nextTap = padQueue.taps.firstOrNull()
-    val undo by remember(dao, seriesId) { dao.observeUndo(seriesId) }.collectAsState(initial = null)
-    val historyScope = rememberCoroutineScope()
-    var editingHistory by remember(seriesId) { mutableStateOf(false) }
-    var historyFailed by remember(seriesId) { mutableStateOf(false) }
-    val editable = loaded != null && submission == null && nextTap == null && !editingHistory
 
-    val canClose = !editingHistory && (nextTap == null || padFailed) && (submission == null || submitFailed)
-
-    fun changeHistory(change: suspend () -> String?) {
-        if (submission != null || padQueue.taps.isNotEmpty() || editingHistory) return
-        editingHistory = true
-        historyFailed = false
-        historyScope.launch {
+    fun save(change: suspend () -> Unit) {
+        // Serialize rapid releases. Once accepted, finish the local transaction across rotation.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            writing++
             try {
-                selectCell(change())
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                historyFailed = true
+                withContext(NonCancellable) {
+                    writes.withLock { change() }
+                }
+            } catch (_: SQLiteException) {
+                writeFailed = true
             } finally {
-                editingHistory = false
+                writing--
             }
         }
     }
 
-    LaunchedEffect(nextTap, padRetry) {
-        val tap = nextTap ?: return@LaunchedEffect
-        padFailed = false
-        try {
-            if (tap.cell == null) {
-                dao.appendSubmission(seriesId, listOf(tap.score), tap.id)
-            } else {
-                check(dao.replaceResult(seriesId, tap.cell, tap.score) == 1)
-            }
-            padFailed = !padQueue.acknowledge(tap)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            padFailed = true
-        }
-    }
-
-    fun enterScore(score: Int) {
-        if (submission != null || padFailed || editingHistory) return
-        val currentResults = loaded ?: return
-        val current = currentResults.indexOfFirst { it.id == selectedId }
-        val target = currentResults.getOrNull(current)?.id
-        val next = if (current >= 0) currentResults.getOrNull(current + 1)?.id else null
-        if (padQueue.enqueue(target, score, next)) selectedId = next
-    }
-
-    fun editText(value: TextFieldValue) {
-        if (!editable) return
-        if ((value.text == input.text && value.selection == input.selection) ||
-            drafts.putKeyboardDraft(trainingId, seriesId, value.text, value.selection.start, value.selection.end)) {
-            input = value
-        }
-    }
-
-    LaunchedEffect(submission, retry) {
-        val request = submission ?: return@LaunchedEffect
-        submitFailed = false
-        try {
-            val target = request.cell
-            val nextCell = if (target == null) {
-                dao.appendSubmission(seriesId, request.values, request.id)
-                null
-            } else {
-                check(dao.replaceResult(seriesId, target, request.values.single()) == 1)
-                val ordered = dao.results(seriesId)
-                val index = ordered.indexOfFirst { it.id == target }
-                ordered.getOrNull(index + 1)?.id
-            }
-            if (drafts.finishScores(trainingId, seriesId, nextCell)) {
-                selectedId = nextCell
-                input = TextFieldValue()
-                submission = null
-            } else {
-                submitFailed = true
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            submitFailed = true
-        }
-    }
-
-    Dialog(onDismissRequest = { if (canClose) onClose() }, properties = DialogProperties(
+    Dialog(onDismissRequest = { if (writing == 0) onClose() }, properties = DialogProperties(
         usePlatformDefaultWidth = false, decorFitsSystemWindows = false,
     )) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
-                Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(enabled = canClose, onClick = onClose) {
-                            Icon(painterResource(R.drawable.ic_history_arrow), stringResource(R.string.back_to_training),
-                                Modifier.rotate(180f))
-                        }
-                        Text(label, Modifier.padding(horizontal = 6.dp), style = MaterialTheme.typography.headlineSmall)
+        val colors = MaterialTheme.colorScheme
+        Surface(Modifier.fillMaxSize(), color = colors.background) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.widthIn(max = 860.dp).fillMaxWidth().padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(enabled = writing == 0, onClick = onClose) {
+                        Icon(painterResource(R.drawable.ic_history_arrow), stringResource(R.string.back_to_training),
+                            Modifier.rotate(180f))
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                            .heightIn(min = maxHeight).padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(stringResource(R.string.input_mode), style = MaterialTheme.typography.titleMedium)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                InputMethod.entries.forEach { option ->
-                                    FilterChip(selected = method == option, enabled = editable, onClick = {
-                                        if (drafts.putSeriesValue(trainingId, "$seriesId/method", option.name)) method = option
-                                    }, label = { Text(stringResource(option.label)) })
-                                }
+                    Column(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text(label, style = MaterialTheme.typography.headlineSmall)
+                        Text(stringResource(R.string.target_title), style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant)
+                    }
+                }
+                HorizontalDivider()
+                BoxWithConstraints(Modifier.widthIn(max = 860.dp).fillMaxSize().padding(12.dp)) {
+                    val landscape = maxWidth > maxHeight
+                    val board: @Composable (Modifier) -> Unit = { modifier ->
+                        AirRifleTargetBoard(marks.orEmpty(), ready && marks != null && scores != null,
+                            onPlace = { p ->
+                                writeFailed = false
+                                save { dao.recordTargetPoint(seriesId, p.x.toDouble(), p.y.toDouble()) }
+                            }, modifier = modifier)
+                    }
+                    val details: @Composable () -> Unit = {
+                        Text(stringResource(R.string.target_hint), style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant)
+                        val last = marks?.lastOrNull()
+                        OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = ready && last != null && writing == 0, onClick = {
+                            if (last != null) {
+                                writeFailed = false
+                                save { dao.removeLastTargetPoint(seriesId, last.id) }
                             }
-                            if (method == InputMethod.Keyboard) {
-                                ResultCells(results, activeCell()) { if (editable) selectCell(it) }
-                                KeyboardScoreEntry(input, ::editText, editable, activeCell() != null) { values ->
-                                    if (submission == null && text.isNotBlank()) {
-                                        val target = activeCell().takeIf { values.size == 1 }
-                                        submission = drafts.beginScores(trainingId, seriesId, values, target)
-                                    }
-                                }
-                            } else if (method == InputMethod.Cells) {
-                                val selectedIndex = results.indexOfFirst { it.id == selectedId }
-                                Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text(if (selectedIndex < 0) stringResource(R.string.pad_append_next)
-                                            else stringResource(R.string.pad_replace_selected, selectedIndex + 1),
-                                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                        ResultCells(results, activeCell(), ::selectCell)
-                                    }
-                                }
-                                Spacer(Modifier.weight(1f))
-                                NumberPad(::enterScore)
-                            } else {
-                                when (method) {
-                                    InputMethod.Photo -> PhotoAttachment(dao, seriesId)
-                                    InputMethod.Sheet -> BlankSheetEntry(dao, seriesId)
-                                    else -> Unit
-                                }
-                                OutlinedTextField(auxiliary, { value ->
-                                    if (drafts.putSeriesValue(trainingId, auxiliaryKey, value)) auxiliary = value
-                                }, enabled = editable, label = {
-                                    Text(stringResource(R.string.series_draft))
-                                })
+                        }) { Text(stringResource(R.string.target_undo)) }
+                        if (oldSheet.isNotEmpty()) {
+                            TextButton(onClick = { viewingSheet = true }) { Text(stringResource(R.string.target_old_sheet)) }
+                        }
+                        if (writeFailed) {
+                            Text(stringResource(R.string.series_write_error), color = colors.error)
+                            if (!ready) TextButton(onClick = { retry++ }) { Text(stringResource(R.string.photo_retry)) }
+                        }
+                    }
+                    if (landscape) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                            board(Modifier.weight(1.3f).fillMaxHeight())
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TargetScores(scores.orEmpty())
+                                details()
                             }
-                            if (method == InputMethod.Keyboard || method == InputMethod.Cells) {
-                                TextButton(enabled = editable && undo != null, onClick = {
-                                    undo?.let { action -> changeHistory { dao.undoLast(seriesId, action.operationId) } }
-                                }) { Text(stringResource(R.string.score_undo)) }
-                                TextButton(enabled = editable && results.any { it.id == selectedId }, onClick = {
-                                    val index = results.indexOfFirst { it.id == selectedId }
-                                    val selected = results.getOrNull(index)
-                                    if (selected != null) {
-                                        val neighbor = results.getOrNull(index + 1) ?: results.getOrNull(index - 1)
-                                        changeHistory {
-                                            dao.deleteResult(seriesId, selected.id)
-                                            neighbor?.id
-                                        }
-                                    }
-                                }) { Text(stringResource(R.string.score_delete)) }
-                                if (historyFailed) {
-                                    Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
-                                }
-                            }
-                            if (padFailed) {
-                                Text(stringResource(R.string.pad_write_failed), color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = { padRetry++ }) { Text(stringResource(R.string.scores_retry)) }
-                            }
-                            if (submitFailed) {
-                                Text(stringResource(R.string.series_write_error), color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.scores_retry)) }
-                            }
-                            if (method != InputMethod.Cells && method != InputMethod.Keyboard && results.isNotEmpty()) {
-                                Text(stringResource(R.string.scores_saved, results.size), style = MaterialTheme.typography.labelLarge)
-                                Text(results.joinToString(" · ") { it.value.replace('.', ',') })
-                            }
+                        }
+                    } else {
+                        val panelLimit = maxHeight * .42f
+                        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TargetScores(scores.orEmpty())
+                            board(Modifier.fillMaxWidth().weight(1f))
+                            Column(Modifier.fillMaxWidth().heightIn(max = panelLimit).verticalScroll(rememberScrollState()),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)) { details() }
                         }
                     }
                 }
+            }
+        }
+    }
+    if (viewingSheet) MarkEditorDialog(dao, seriesId, file = null, readOnly = true) { viewingSheet = false }
+}
+
+@Composable
+private fun TargetScores(scores: List<ResultRow>) {
+    val sum = remember(scores) { scores.sumOf { it.value.toBigDecimal() }.stripTrailingZeros().toPlainString().replace('.', ',') }
+    val colors = MaterialTheme.colorScheme
+    val summary = stringResource(R.string.target_totals, scores.size, sum)
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        color = colors.primaryContainer, contentColor = colors.onPrimaryContainer) {
+        FlowRow(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary }
+            .padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.series_count, scores.size), Modifier.padding(end = 12.dp),
+                style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(R.string.target_sum, sum), style = MaterialTheme.typography.titleLarge)
+        }
+    }
+    val list = rememberLazyListState()
+    LaunchedEffect(scores.lastOrNull()?.id) {
+        if (scores.isNotEmpty()) list.scrollToItem(scores.lastIndex)
+    }
+    val scoreHeight = with(androidx.compose.ui.platform.LocalDensity.current) {
+        MaterialTheme.typography.labelLarge.lineHeight.toDp() + 12.dp
+    }
+    LazyRow(modifier = Modifier.heightIn(min = scoreHeight), state = list,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        itemsIndexed(scores, key = { _, row -> row.id }) { index, row ->
+            val value = row.value.replace('.', ',')
+            val description = stringResource(R.string.pad_cell_value, index + 1, value)
+            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Text(value, Modifier.clearAndSetSemantics { contentDescription = description }
+                    .padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
             }
         }
     }

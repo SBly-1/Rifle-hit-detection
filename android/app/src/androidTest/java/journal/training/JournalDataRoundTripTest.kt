@@ -70,6 +70,9 @@ class JournalDataRoundTripTest {
             assertEquals(1, dao.replaceResult(first, eight.id, "7,5"))
             assertTotals(dao, card.id, "7.5", "3.75")
 
+            val targetSeries = dao.addSeries(later.id, null)
+            dao.recordTargetPoint(targetSeries, .5, .5)
+            val targetMark = dao.marks(targetSeries).single()
             val archiveFile = File(root, "journal.zip")
             exportJournal(dao, sourcePhotos, root, { srcPrefs.all }, archiveFile::outputStream)
             val target = openTarget()
@@ -98,6 +101,9 @@ class JournalDataRoundTripTest {
             val reopened = openTarget()
             try {
                 val restored = reopened.journalDao()
+                assertEquals(targetMark, restored.marks(targetSeries).single())
+                assertEquals("10", restored.results(targetSeries).single().value)
+                assertEquals(targetMark.resultId, restored.results(targetSeries).single().id)
                 val history = mergeJournalHistory(restored.observeHistory().first(), emptyList())
                 assertEquals(listOf(later, card, earlier), history.map { it.training })
                 assertEquals(listOf(eight.copy(value = "7.5")), restored.results(first))

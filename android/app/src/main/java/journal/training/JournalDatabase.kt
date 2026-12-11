@@ -210,6 +210,27 @@ abstract class JournalDao : ImportQueries() {
     @Query("SELECT * FROM results WHERE seriesId = :seriesId ORDER BY position")
     abstract suspend fun results(seriesId: String): List<ResultRow>
 
+    @Transaction
+    open suspend fun recordTargetPoint(seriesId: String, x: Double, y: Double) {
+        val result = ResultRow(seriesId = seriesId, position = nextResultPosition(seriesId),
+            value = AirRifleTarget.score(x, y).toString())
+        insertResult(result)
+        insertMark(MarkRow(seriesId = seriesId, page = MarkPage.Target,
+            position = nextMarkPosition(seriesId, MarkPage.Target), x = x, y = y, resultId = result.id))
+    }
+
+    @Query("SELECT * FROM marks WHERE seriesId = :seriesId AND page = 'Target' ORDER BY position DESC LIMIT 1")
+    protected abstract suspend fun lastTargetPoint(seriesId: String): MarkRow?
+
+    @Transaction
+    open suspend fun removeLastTargetPoint(seriesId: String, expectedId: String) {
+        val last = lastTargetPoint(seriesId)?.takeIf { it.id == expectedId } ?: return
+        removeMark(last.id)
+        last.resultId?.let { id ->
+            if (linkedMarks(seriesId, id).isEmpty()) removeResults(seriesId, listOf(id))
+        }
+    }
+
     @Query("SELECT * FROM attachments WHERE seriesId = :seriesId")
     abstract suspend fun attachment(seriesId: String): AttachmentRow?
 

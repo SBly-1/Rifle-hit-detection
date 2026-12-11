@@ -63,10 +63,11 @@ private val viewSaver = listSaver<PhotoView, Float>(
 internal fun PhotoEditorDialog(
     file: File?,
     onClose: () -> Unit,
+    readOnly: Boolean = false,
     overlay: @Composable (PhotoFrame, Boolean) -> Unit = { _, _ -> },
     controls: @Composable (Boolean) -> Unit = {},
 ) {
-    var editing by rememberSaveable(file?.path) { mutableStateOf(file == null) }
+    var editing by rememberSaveable(file?.path, readOnly) { mutableStateOf(file == null && !readOnly) }
     var view by rememberSaveable(file?.path, stateSaver = viewSaver) { mutableStateOf(PhotoView()) }
     var retry by remember { mutableIntStateOf(0) }
     var loading by remember(file, retry) { mutableStateOf(file != null) }
@@ -89,10 +90,12 @@ internal fun PhotoEditorDialog(
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TextButton(onClick = onClose) { Text(stringResource(R.string.back_to_training_series)) }
-                    FilterChip(selected = !editing, onClick = { editing = false },
-                        label = { Text(stringResource(R.string.photo_view_mode)) })
-                    FilterChip(selected = editing, onClick = { editing = true },
-                        label = { Text(stringResource(R.string.photo_edit_mode)) })
+                    if (!readOnly) {
+                        FilterChip(selected = !editing, onClick = { editing = false },
+                            label = { Text(stringResource(R.string.photo_view_mode)) })
+                        FilterChip(selected = editing, onClick = { editing = true },
+                            label = { Text(stringResource(R.string.photo_edit_mode)) })
+                    }
                 }
                 ResponsivePhotoWorkspace(
                     viewport = { viewportModifier ->

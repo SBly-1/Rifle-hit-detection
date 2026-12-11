@@ -77,7 +77,7 @@ fun TrainingSeriesSection(dao: JournalDao, trainingId: String, completed: Boolea
             ) {
                 Text(stringResource(R.string.series_heading), Modifier.semantics { heading() },
                     style = MaterialTheme.typography.headlineSmall)
-                TextButton(enabled = !pending, onClick = { save { dao.addSeries(trainingId, null) } }) {
+                TextButton(enabled = !pending, onClick = { save { activate(dao.addSeries(trainingId, null)) } }) {
                     Text(stringResource(R.string.add_series))
                 }
             }
@@ -178,7 +178,7 @@ private fun SeriesCard(
                 val file = remember(context, attachment) { SeriesPhotos(context.filesDir).file(attachment) }
                 var open by rememberSaveable(attachment.id) { mutableStateOf(false) }
                 TextButton(onClick = { open = true }) { Text(stringResource(R.string.photo_open)) }
-                if (open) MarkEditorDialog(dao, attachment.seriesId, file) { open = false }
+                if (open) MarkEditorDialog(dao, attachment.seriesId, file, readOnly = true) { open = false }
             }
         }
     }

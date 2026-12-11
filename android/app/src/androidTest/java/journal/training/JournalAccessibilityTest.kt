@@ -1,12 +1,17 @@
 package journal.training
 
 import android.graphics.Rect
+import android.content.res.Configuration
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,7 +21,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
@@ -38,6 +46,40 @@ import org.junit.runner.RunWith
 class JournalAccessibilityTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
+
+    @Test fun coffeeThemesSwitchFromSettingsAndSurviveRelaunch() {
+        val original = JournalAppearance.read(context)
+        val choices = if (original == JournalAppearance.Light) listOf(JournalAppearance.Dark, JournalAppearance.Light)
+            else listOf(JournalAppearance.Light, JournalAppearance.Dark)
+        val settings = context.getString(R.string.history_tools)
+        fun assertChoice(scenario: ActivityScenario<MainActivity>, choice: JournalAppearance) {
+            awaitNode(context.getString(choice.label)) { node ->
+                generateSequence(node) { it.parent }.any { it.isSelected || it.isChecked }
+            }
+            scenario.onActivity { activity ->
+                val system = context.applicationContext.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+                assertEquals(choice.nightMode ?: system, activity.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK)
+                assertEquals(choice, JournalAppearance.read(activity))
+            }
+        }
+        try {
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                click(settings)
+                for (choice in choices) {
+                    click(context.getString(choice.label))
+                    assertChoice(scenario, choice)
+                }
+            }
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                click(settings)
+                assertChoice(scenario, choices.last())
+                click(context.getString(R.string.theme_system))
+                assertChoice(scenario, JournalAppearance.System)
+            }
+        } finally {
+            original.save(context)
+        }
+    }
 
     @Test fun digitKeysHaveReachable48DpTargetsAndSpokenCellSelection() {
         val chosen = AtomicInteger(-1)
@@ -66,7 +108,7 @@ class JournalAccessibilityTest {
         }
     }
 
-    @Test fun selectedScoreIsReplacedAfterAppendingTwoCells() {
+    @Test fun legacySeriesOpensTargetAndSavesOnePointPerRelease() {
         val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
         val training = UUID.randomUUID().toString()
         val drafts = TrainingDraftStore(context)
@@ -74,31 +116,139 @@ class JournalAccessibilityTest {
             val dao = db.journalDao()
             val series = runBlocking {
                 dao.insertTraining(TrainingRow(training, "2025-03-16", "Баланс"))
-                dao.addSeries(training, null)
-            }
-            withScreen({ SeriesInputDialog(dao, drafts, training, series, "Серия 1", onClose = {}) }, fontScale = 1f) {
-                fun enter(value: Int) = click(context.getString(R.string.pad_enter_value, value))
-                fun cell(index: Int, value: Int) = context.getString(R.string.pad_cell_value, index, value.toString())
-                click(context.getString(R.string.mode_keyboard))
-                click(context.getString(R.string.mode_cells))
-                enter(6)
-                enter(8)
-                awaitNode(cell(2, 8))
-                val before = runBlocking { dao.results(series) }
-                assertEquals(listOf("6", "8"), before.map { it.value })
-                click(cell(1, 6))
-                assertSelected(cell(1, 6))
-                enter(9)
-                val after = runBlocking {
-                    withTimeout(8_000) { dao.observeResults(series).first { it != before } }
+                dao.addSeries(training, null).also { id ->
+                    dao.appendResults(id, listOf("7.5"))
+                    dao.addMark(id, MarkPage.Sheet, .1, .9)
+                    drafts.putSeriesValue(training, "$id/method", "Cells")
+                    drafts.beginScores(training, id, listOf("3"), null)
                 }
-                assertEquals(listOf("9", "8"), after.map { it.value })
-                assertEquals(before.map { it.id }, after.map { it.id })
+            }
+            val screen = @Composable { SeriesInputDialog(dao, drafts, training, series, "Серия 1", onClose = {}) }
+            fun targetPoints(count: Int) = runBlocking {
+                withTimeout(5_000) { dao.observeMarks(series, MarkPage.Target).first { it.size == count } }
+            }
+            val board = context.getString(R.string.target_board)
+            withScreen(screen, fontScale = 1f) {
+                val bounds = Rect().also(awaitNode(board)::getBoundsInScreen)
+                awaitNode(context.getString(R.string.target_totals, 2, "10,5"))
+                for (id in listOf(R.string.mode_keyboard, R.string.mode_cells, R.string.mode_photo, R.string.mode_sheet)) {
+                    assertFalse(nodes().any { matches(it, context.getString(id)) })
+                }
+                val x = bounds.exactCenterX()
+                val y = bounds.exactCenterY()
+                fun point(endX: Float, cancel: Boolean = false) {
+                    val down = SystemClock.uptimeMillis()
+                    fun send(action: Int, atX: Float) {
+                        val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, atX, y, 0)
+                        event.source = InputDevice.SOURCE_TOUCHSCREEN
+                        try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+                    }
+                    send(MotionEvent.ACTION_DOWN, x)
+                    send(MotionEvent.ACTION_MOVE, endX)
+                    send(if (cancel) MotionEvent.ACTION_CANCEL else MotionEvent.ACTION_UP, endX)
+                }
+                point(x + bounds.width() * .25f, cancel = true)
+                point(x)
+                point(x + bounds.width() * .25f)
+                val marks = targetPoints(2)
+                assertEquals(.5, marks[0].x, .003)
+                assertEquals(.75, marks[1].x, .003)
+                assertEquals(listOf("7.5", "3", "10", "5"), runBlocking { dao.results(series) }.map { it.value })
+                assertEquals(marks.map { it.resultId }, runBlocking { dao.results(series) }.takeLast(2).map { it.id })
+            }
+            withScreen(screen, fontScale = 1f) {
+                awaitNode(context.getString(R.string.target_totals, 4, "25,5"))
+                click(context.getString(R.string.target_undo))
+                targetPoints(1)
+                awaitNode(context.getString(R.string.target_totals, 3, "20,5"))
+                click(context.getString(R.string.target_old_sheet))
+                awaitNode(context.getString(R.string.photo_blank))
+                assertFalse(nodes().any { matches(it, context.getString(R.string.photo_edit_mode)) })
+                assertEquals(1, runBlocking { dao.observeMarks(series, MarkPage.Sheet).first() }.size)
             }
         } finally {
             drafts.finishDeletion(training)
             db.close()
         }
+    }
+
+    @Test fun targetHasEqualMarginsInTallAndWidePanes() {
+        val paneDescription = "Область мишени"
+        for ((width, height) in listOf(216.dp to 380.dp, 308.dp to 182.dp)) {
+            withScreen({
+                AirRifleTargetBoard(emptyList(), true, {}, Modifier.size(width, height)
+                    .semantics { contentDescription = paneDescription })
+            }, fontScale = 1f) {
+                val pane = Rect().also(awaitNode(paneDescription)::getBoundsInScreen)
+                val board = Rect().also(awaitNode(context.getString(R.string.target_board))::getBoundsInScreen)
+                assertTrue("board=$board pane=$pane", pane.contains(board) && board.width() > 0)
+                assertEquals(board.width(), board.height())
+                assertEquals(pane.exactCenterX(), board.exactCenterX(), .5f)
+                assertEquals(pane.exactCenterY(), board.exactCenterY(), .5f)
+            }
+        }
+    }
+
+    @Test fun targetPreviewFollowsTheFingerAboveAndRightAtBothCorners() {
+        val saved = java.util.concurrent.atomic.AtomicReference<Offset>()
+        withScreen({ AirRifleTargetBoard(emptyList(), true, saved::set, Modifier.fillMaxSize()) }, fontScale = 1f) {
+            val bounds = Rect().also(awaitNode(context.getString(R.string.target_board))::getBoundsInScreen)
+            val downTime = SystemClock.uptimeMillis()
+            fun send(action: Int, at: Offset) {
+                val event = MotionEvent.obtain(downTime, SystemClock.uptimeMillis(), action, at.x, at.y, 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+            }
+            val start = Offset(bounds.exactCenterX(), bounds.exactCenterY())
+            val topRight = Offset(bounds.right - 2f, bounds.top + 2f)
+            val bottomLeft = Offset(bounds.left + 2f, bounds.bottom - 2f)
+            send(MotionEvent.ACTION_DOWN, start)
+            try {
+                val first = previewBounds(start)
+                val offset = Offset(first.exactCenterX(), first.exactCenterY()) - start
+                assertTrue("Preview clears the finger", offset.getDistance() > first.width() / 2f)
+                for (finger in listOf(topRight, bottomLeft)) {
+                    send(MotionEvent.ACTION_MOVE, finger)
+                    val ring = previewBounds(finger)
+                    assertEquals(first.width().toDouble(), ring.width().toDouble(), 2.0)
+                    assertEquals(first.height().toDouble(), ring.height().toDouble(), 2.0)
+                    assertEquals(offset.x, ring.exactCenterX() - finger.x, 2f)
+                    assertEquals(offset.y, ring.exactCenterY() - finger.y, 2f)
+                }
+                assertNull(saved.get())
+                send(MotionEvent.ACTION_UP, bottomLeft)
+            } finally {
+                if (saved.get() == null) send(MotionEvent.ACTION_CANCEL, bottomLeft)
+            }
+            val end = checkNotNull(saved.get())
+            assertEquals(2f / bounds.width(), end.x, .002f)
+            assertEquals(1f - 2f / bounds.height(), end.y, .002f)
+        }
+    }
+
+    // Measure the rendered ring independently of the gesture's coordinate transform.
+    private fun previewBounds(finger: Offset): Rect {
+        val until = SystemClock.uptimeMillis() + 4_000
+        while (SystemClock.uptimeMillis() < until) {
+            instrumentation.waitForIdleSync()
+            val image = instrumentation.uiAutomation.takeScreenshot()
+            val ring = Rect()
+            try {
+                val pixels = IntArray(image.width * image.height)
+                image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
+                for (y in 0 until image.height step 2) {
+                    for (x in 0 until image.width step 2) {
+                        if (pixels[y * image.width + x] == 0xFFCC532F.toInt()) ring.union(x, y, x + 1, y + 1)
+                    }
+                }
+            } finally {
+                image.recycle()
+            }
+            if (!ring.isEmpty && ring.exactCenterX() > finger.x && ring.exactCenterY() < finger.y &&
+                ring.exactCenterX() - finger.x < ring.width() && finger.y - ring.exactCenterY() < ring.height()) return ring
+            SystemClock.sleep(40)
+        }
+        throw AssertionError("Нет кружка выше и правее касания в $finger")
     }
 
     @Test fun selectedPointIsAnnouncedAndChangesViaMenu() {
@@ -184,6 +334,7 @@ class JournalAccessibilityTest {
                 sql.execSQL("DROP TRIGGER reject_series")
                 click(start, scroll = true)
                 awaitNode(context.getString(R.string.back_to_training))
+                awaitNode(context.getString(R.string.target_board))
                 val seriesId = runBlocking {
                     // Repeating the operation after commit must reopen the same series.
                     val repeated = dao.startFirstSeries(row)
@@ -226,6 +377,7 @@ class JournalAccessibilityTest {
     }
 
     private fun click(label: String, scroll: Boolean = false) {
+        instrumentation.uiAutomation.waitForIdle(150, 5_000)
         val target = awaitNode(label, scroll) { node ->
             generateSequence(node) { it.parent }.firstOrNull { it.isClickable }?.isEnabled == true
         }

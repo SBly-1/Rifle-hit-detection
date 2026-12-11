@@ -56,7 +56,7 @@ data class AttachmentRow(
     val fileRef: String,
 )
 
-enum class MarkPage { Photo, Sheet }
+enum class MarkPage { Photo, Sheet, Target }
 
 @Entity(
     tableName = "marks",

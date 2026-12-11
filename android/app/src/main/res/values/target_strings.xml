@@ -1,0 +1,9 @@
+<resources>
+    <string name="target_board">Мишень для пневматической винтовки, 10 м</string>
+    <string name="target_title">Пневматическая винтовка · 10 м</string>
+    <string name="target_hint">Ведите пальцем по мишени. Кружок появится чуть выше и правее пальца. Отпустите, чтобы сохранить точку.</string>
+    <string name="target_totals">Записей: %1$d · Сумма: %2$s</string>
+    <string name="target_sum">Сумма: %1$s</string>
+    <string name="target_undo">Убрать последнюю точку</string>
+    <string name="target_old_sheet">Посмотреть прежний лист</string>
+</resources>

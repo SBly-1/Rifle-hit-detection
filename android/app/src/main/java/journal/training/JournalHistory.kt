@@ -152,6 +152,8 @@ internal fun HistoryList(
         title = { Text(stringResource(R.string.history_tools)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                JournalAppearancePicker()
+                HorizontalDivider()
                 additionalActions()
                 PrivacyPolicyAction()
             }
@@ -165,7 +167,7 @@ private fun HistoryCard(entry: HistoryEntry, onOpen: (String) -> Unit) {
     val row = entry.training
     val colors = MaterialTheme.colorScheme
     Surface(onClick = { onOpen(row.id) }, modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLowest,
+        shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLowest, contentColor = colors.onSurface,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {

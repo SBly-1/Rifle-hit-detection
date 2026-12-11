@@ -37,7 +37,7 @@ import java.io.File
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, onClose: () -> Unit) {
+internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, readOnly: Boolean = false, onClose: () -> Unit) {
     val page = if (file == null) MarkPage.Sheet else MarkPage.Photo
     val marks by remember(dao, seriesId, page) { dao.observeMarks(seriesId, page) }.collectAsState(initial = null)
     val scores by remember(dao, seriesId) { dao.observeResults(seriesId) }.collectAsState(initial = null)
@@ -67,7 +67,7 @@ internal fun MarkEditorDialog(dao: JournalDao, seriesId: String, file: File?, on
 
     fun move(id: String, x: Double, y: Double) = write { dao.moveMark(seriesId, page, id, x, y) }
 
-    PhotoEditorDialog(file = file, onClose = { if (!busy) onClose() }, overlay = { frame, editing ->
+    PhotoEditorDialog(file = file, onClose = { if (!busy) onClose() }, readOnly = readOnly, overlay = { frame, editing ->
         MarkOverlay(
             frame = frame, rows = rows, selectedId = selected?.id,
             sliderPreview = sliderPreview.takeIf { editing },

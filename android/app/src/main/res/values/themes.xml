@@ -1,0 +1,12 @@
+<resources>
+    <style name="JournalTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F7EFE5</item>
+        <item name="android:colorAccent">#573521</item>
+        <item name="android:datePickerDialogTheme">@style/JournalPickerDialog</item>
+        <item name="android:timePickerDialogTheme">@style/JournalPickerDialog</item>
+    </style>
+    <style name="JournalPickerDialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#573521</item>
+        <item name="android:colorBackground">#F7EFE5</item>
+    </style>
+</resources>

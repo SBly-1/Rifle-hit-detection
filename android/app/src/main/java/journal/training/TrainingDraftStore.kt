@@ -103,6 +103,21 @@ internal class TrainingDraftStore(context: Context) {
             json.optString("cell").ifEmpty { null })
     }
 
+    /** Finish a submission accepted by an earlier release before recording new points. */
+    suspend fun finishPendingScoreWrites(dao: JournalDao, trainingId: String, seriesId: String) {
+        pendingScores(trainingId, seriesId)?.let { request ->
+            if (request.cell == null) dao.appendSubmission(seriesId, request.values, request.id)
+            else check(dao.replaceResult(seriesId, request.cell, request.values.single()) == 1)
+            check(finishScores(trainingId, seriesId, null))
+        }
+        val queue = PadQueue(this, trainingId, seriesId)
+        for (tap in queue.taps) {
+            if (tap.cell == null) dao.appendSubmission(seriesId, listOf(tap.score), tap.id)
+            else check(dao.replaceResult(seriesId, tap.cell, tap.score) == 1)
+            check(queue.acknowledge(tap))
+        }
+    }
+
     fun beginScores(trainingId: String, seriesId: String, values: List<String>, cell: String?): ScoreSubmission? {
         val submission = ScoreSubmission(UUID.randomUUID().toString(), values, cell)
         val json = JSONObject().put("id", submission.id).put("values", JSONArray(values)).put("cell", cell)

@@ -66,7 +66,7 @@ internal data class ArchiveData(
         trainings.forEach { validateDate(it.date, it.time) }
         require(series.all { it.trainingId in stored } && results.all { it.seriesId in owners } && photos.all { it.seriesId in owners })
         for (m in marks) {
-            require(m.seriesId in owners && (m.page == MarkPage.Sheet || m.seriesId in photoSeries))
+            require(m.seriesId in owners && (m.page != MarkPage.Photo || m.seriesId in photoSeries))
             require(m.resultId == null || resultById[m.resultId]?.seriesId == m.seriesId)
         }
         for (a in scoresUndo) {
@@ -85,7 +85,7 @@ internal data class ArchiveData(
             }
         }
         for (a in marksUndo) {
-            require(a.seriesId in owners && (a.page == MarkPage.Sheet || a.seriesId in photoSeries))
+            require(a.seriesId in owners && (a.page != MarkPage.Photo || a.seriesId in photoSeries))
             val old = markById[a.markId]
             require(if (a.change == MarkChange.Delete) old == null else old?.seriesId == a.seriesId && old.page == a.page)
             require(resultById[a.resultId]?.seriesId.let { it == null || it == a.seriesId })

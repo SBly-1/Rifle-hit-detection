@@ -229,7 +229,7 @@ private fun ActivityCard(range: ProgressRange, activity: PeriodActivity) {
     val totals = activity.totals
     val summary = stringResource(R.string.progress_counts, totals.trainings, totals.days)
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-        color = palette.inverseSurface, contentColor = palette.inverseOnSurface) {
+        color = palette.primaryContainer, contentColor = palette.onPrimaryContainer) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = summary }) {
                 val metrics = listOf(totals.trainings to R.string.progress_training_total, totals.days to R.string.progress_active_days)
@@ -264,7 +264,7 @@ private fun ActivityCard(range: ProgressRange, activity: PeriodActivity) {
                     val maximum = maxOf(activity.daily.maxOrNull() ?: 0, 1)
                     for ((i, n) in activity.daily.withIndex()) {
                         val height = if (n > 0) maxOf(size.height * n / maximum, 2.dp.toPx()) else 2.dp.toPx()
-                        drawRoundRect(if (n > 0) palette.inversePrimary else palette.inverseOnSurface.copy(alpha = .38f),
+                        drawRoundRect(if (n > 0) palette.onPrimaryContainer else palette.onPrimaryContainer.copy(alpha = .38f),
                             Offset(step * (i + .5f) - barWidth / 2, size.height - height), Size(barWidth, height), CornerRadius(2.dp.toPx()))
                     }
                 }
