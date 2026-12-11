@@ -35,9 +35,6 @@ internal fun JournalBottomBar(
         shape = CircleShape, color = colors.surfaceContainerHigh,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            BarItem(R.drawable.ic_nav_book, R.string.nav_records, onRecords, selected = !profileOpen)
-            BarItem(R.drawable.ic_nav_settings, R.string.nav_settings, onSettings)
-            BarItem(R.drawable.ic_nav_profile, R.string.nav_profile, onProfile, selected = profileOpen)
             BarItem(if (dark) R.drawable.ic_nav_sun else R.drawable.ic_nav_moon, R.string.nav_theme,
                 actionLabel = if (dark) R.string.use_light_theme else R.string.use_dark_theme,
                 onClick = {
@@ -47,6 +44,9 @@ internal fun JournalBottomBar(
                         it.recreate()
                     }
                 })
+            BarItem(R.drawable.ic_nav_book, R.string.nav_records, onRecords, selected = !profileOpen)
+            BarItem(R.drawable.ic_nav_settings, R.string.nav_settings, onSettings)
+            BarItem(R.drawable.ic_nav_profile, R.string.nav_profile, onProfile, selected = profileOpen)
         }
     }
 }

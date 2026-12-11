@@ -21,6 +21,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.room.Embedded
 import java.time.LocalDate
@@ -60,6 +61,7 @@ internal fun JournalHome(
     onAdd: () -> Unit,
     onOpen: (String) -> Unit,
     onProgress: () -> Unit,
+    onDelete: (String) -> Unit,
 ) {
     val focus = LocalFocusManager.current
     var profileOpen by rememberSaveable { mutableStateOf(false) }
@@ -67,27 +69,32 @@ internal fun JournalHome(
     val listState = rememberLazyListState()
     BackHandler(enabled = profileOpen && !settingsOpen) { profileOpen = false }
     Box(modifier, contentAlignment = Alignment.TopCenter) {
-        Column(Modifier.widthIn(max = 680.dp).fillMaxSize()) {
-            Box(Modifier.fillMaxWidth().weight(1f)) {
-                if (profileOpen) {
-                    JournalProfile(entries)
-                } else {
-                    HistoryFeed(entries, filter, onFilterChange, onOpen, onProgress, listState)
-                    FloatingActionButton(
-                        onClick = { focus.clearFocus(); onAdd() },
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 12.dp),
-                        shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_history_plus), stringResource(R.string.add_training))
-                    }
+        Scaffold(
+            modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            bottomBar = {
+                JournalBottomBar(profileOpen,
+                    onRecords = { profileOpen = false },
+                    onSettings = { focus.clearFocus(); settingsOpen = true },
+                    onProfile = { focus.clearFocus(); profileOpen = true },
+                )
+            },
+            floatingActionButton = {
+                if (!profileOpen) FloatingActionButton(
+                    onClick = { focus.clearFocus(); onAdd() },
+                    shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Icon(painterResource(R.drawable.ic_history_plus), stringResource(R.string.add_training))
                 }
+            },
+        ) { padding ->
+            if (profileOpen) {
+                Box(Modifier.padding(padding)) { JournalProfile(entries) }
+            } else {
+                HistoryFeed(entries, filter, onFilterChange, onOpen, onProgress, onDelete, listState,
+                    bottomPadding = padding.calculateBottomPadding() + 86.dp)
             }
-            JournalBottomBar(profileOpen,
-                onRecords = { profileOpen = false },
-                onSettings = { focus.clearFocus(); settingsOpen = true },
-                onProfile = { focus.clearFocus(); profileOpen = true },
-            )
         }
     }
     if (settingsOpen) JournalSettingsDialog(dao) { settingsOpen = false }
@@ -96,13 +103,13 @@ internal fun JournalHome(
 @Composable
 private fun HistoryFeed(
     entries: List<HistoryEntry>, filter: HistoryFilter, onFilterChange: (HistoryFilter) -> Unit,
-    onOpen: (String) -> Unit, onProgress: () -> Unit, listState: LazyListState,
+    onOpen: (String) -> Unit, onProgress: () -> Unit, onDelete: (String) -> Unit, listState: LazyListState, bottomPadding: Dp,
 ) {
     val visibleEntries = remember(entries, filter) { entries.filter { filter.matches(it.training) } }
     val days = remember(visibleEntries) { historyByDate(visibleEntries) }
     LazyColumn(
         Modifier.fillMaxSize(), state = listState,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 86.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "filters") {
@@ -153,7 +160,9 @@ private fun HistoryFeed(
                 }
             }
             items(dayEntries, key = { "training/${it.training.id}" }, contentType = { "training" }) { entry ->
-                HistoryCard(entry, onOpen)
+                SwipeToRevealDelete(onOpen = { onOpen(entry.training.id) }, onDelete = { onDelete(entry.training.id) }) { modifier, onClick ->
+                    HistoryCard(entry, modifier, onClick)
+                }
             }
         }
     }
@@ -177,10 +186,10 @@ internal fun JournalSettingsDialog(dao: JournalDao, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun HistoryCard(entry: HistoryEntry, onOpen: (String) -> Unit) {
+private fun HistoryCard(entry: HistoryEntry, modifier: Modifier, onClick: () -> Unit) {
     val row = entry.training
     val colors = MaterialTheme.colorScheme
-    Surface(onClick = { onOpen(row.id) }, modifier = Modifier.fillMaxWidth(),
+    Surface(onClick = onClick, modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLowest, contentColor = colors.onSurface,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,

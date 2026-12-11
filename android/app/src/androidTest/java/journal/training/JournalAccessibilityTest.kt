@@ -99,6 +99,103 @@ class JournalAccessibilityTest {
         }
     }
 
+    @Test fun historyScrollsBehindTheBarAndLastCardClearsThePlus() {
+        val entries = (1..18).map {
+            HistoryEntry(TrainingRow(it.toString(), "2026-01-01", "Карточка $it"), seriesCount = 1)
+        }
+        val opened = AtomicInteger()
+        withScreen({
+            JournalHome(JournalDatabase.get(context).journalDao(), entries, Modifier.size(320.dp, 480.dp),
+                HistoryFilter(query = "Карточка"), {}, {}, { opened.set(it.toInt()) }, {}, {})
+        }, fontScale = 1f) {
+            fun bounds(node: AccessibilityNodeInfo) = Rect().also(node::getBoundsInScreen)
+            fun listFor(label: AccessibilityNodeInfo) = generateSequence(label) { it.parent }.first { it.isScrollable }
+            val listBounds = bounds(listFor(awaitNode(entries.first().training.title)))
+            val tab = bounds(awaitNode(context.getString(R.string.nav_records)))
+            assertTrue("Список должен продолжаться за панелью", listBounds.bottom >= tab.bottom)
+
+            val last = entries.last().training
+            listFor(awaitNode(last.title, scroll = true)).performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            val plusTop = bounds(awaitNode(context.getString(R.string.add_training))).top
+            awaitNode(last.title) { label ->
+                val card = generateSequence(label) { it.parent }.first { it.isClickable }
+                bounds(card).bottom <= plusTop
+            }
+            click(last.title)
+            assertEquals(last.id.toInt(), opened.get())
+        }
+    }
+
+    @Test fun swipeRevealsDeleteAndTapRemovesOnlyThatTraining() {
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        val dao = db.journalDao()
+        val drafts = TrainingDraftStore(context)
+        val prefix = "Свайп-" + UUID.randomUUID().toString().take(6)
+        fun row(name: String) = TrainingRow(UUID.randomUUID().toString(), "2026-01-01", "$prefix $name")
+        val saved = row("А")
+        val draft = row("Б")
+        val keep = row("В")
+        val delete = context.getString(R.string.delete_training_confirm)
+        fun cardBounds(title: String): Rect {
+            val label = awaitNode(title, scroll = true)
+            val card = generateSequence(label) { it.parent }.first { it.isClickable }
+            return Rect().also(card::getBoundsInScreen)
+        }
+        fun swipe(rect: Rect, left: Boolean) {
+            val start = rect.left + rect.width() * (if (left) .85f else .15f)
+            val end = rect.left + rect.width() * (if (left) .15f else .85f)
+            val down = SystemClock.uptimeMillis()
+            for (step in 0..10) {
+                val action = when (step) {
+                    0 -> MotionEvent.ACTION_DOWN
+                    10 -> MotionEvent.ACTION_UP
+                    else -> MotionEvent.ACTION_MOVE
+                }
+                val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                    start + (end - start) * step / 10f, rect.exactCenterY(), 0)
+                event.source = InputDevice.SOURCE_TOUCHSCREEN
+                try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+                SystemClock.sleep(16)
+            }
+            instrumentation.uiAutomation.waitForIdle(300, 5_000)
+        }
+        try {
+            runBlocking {
+                dao.insertTraining(saved)
+                dao.addSeries(saved.id, null)
+                dao.insertTraining(keep)
+            }
+            assertTrue(drafts.putCard(draft))
+            withScreen({ TrainingJournal(dao) }, fontScale = 1f) {
+                awaitNode(context.getString(R.string.history_calendar))
+                val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, prefix) }
+                assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+                awaitNode(context.getString(R.string.history_results_count, 3))
+                instrumentation.uiAutomation.waitForIdle(300, 5_000)
+                val savedBounds = cardBounds(saved.title)
+                swipe(savedBounds, left = true)
+                awaitNode(delete) { node ->
+                    generateSequence(node) { it.parent }.firstOrNull { it.isClickable }?.isEnabled == true
+                }
+                swipe(savedBounds, left = false)
+                awaitNode(saved.title) { nodes().none { matches(it, delete) } }
+                for (target in listOf(saved, draft)) {
+                    swipe(cardBounds(target.title), left = true)
+                    click(delete)
+                    awaitNode(keep.title) { nodes().none { matches(it, target.title) } }
+                    assertTrue(nodes().any { it.isEditable && it.text?.contains(prefix) == true })
+                }
+                assertEquals(listOf(keep.id), runBlocking { dao.observeTrainings().first() }.map { it.id })
+                assertTrue(runBlocking { dao.observeSeries(saved.id).first() }.isEmpty())
+                assertNull(drafts.card(draft.id))
+            }
+        } finally {
+            drafts.finishDeletion(draft.id)
+            drafts.finishDeletion(saved.id)
+            db.close()
+        }
+    }
+
     @Test fun digitKeysHaveReachable48DpTargetsAndSpokenCellSelection() {
         val chosen = AtomicInteger(-1)
         val cell = ResultRow("existing", "s", 0, "4.5")

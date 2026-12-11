@@ -7,4 +7,5 @@
     <string name="delete_training_error">Не удалось удалить тренировку. Повторите попытку.</string>
     <string name="delete_training_untitled">Без названия</string>
     <string name="retry_training_deletion">Повторить удаление</string>
+    <string name="show_training_delete">Показать кнопку удаления</string>
 </resources>

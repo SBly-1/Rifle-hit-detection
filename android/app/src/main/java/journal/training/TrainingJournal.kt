@@ -127,6 +127,7 @@ private fun JournalScreens(dao: JournalDao, drafts: TrainingDraftStore, refreshR
                     },
                     onOpen = { selectedId = it },
                     onProgress = { progressOpen = true },
+                    onDelete = { trainingId -> if (drafts.requestDeletion(trainingId)) refreshRequests() },
                 )
             }
             id != newId && rows.none { it.training.id == id } && drafts.card(id) == null -> {

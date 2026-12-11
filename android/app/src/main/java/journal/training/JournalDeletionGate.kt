@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -25,8 +26,9 @@ internal fun JournalDeletionGate(
     var pending by remember(drafts) { mutableStateOf(drafts.pendingDeletions()) }
     var retry by remember { mutableStateOf(0) }
     var failed by remember { mutableStateOf(false) }
+    val screens = rememberSaveableStateHolder()
     if (pending.isEmpty()) {
-        content { pending = drafts.pendingDeletions() }
+        screens.SaveableStateProvider("journal") { content { pending = drafts.pendingDeletions() } }
         return
     }
 
