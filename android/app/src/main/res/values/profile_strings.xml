@@ -1,0 +1,8 @@
+<resources>
+    <string name="profile_equipment">Снаряжение</string>
+    <string name="profile_equipment_type">Тип оружия</string>
+    <string name="profile_rifles">Названия винтовок</string>
+    <string name="profile_targets">Названия мишеней</string>
+    <string name="profile_pellets">Названия пулек</string>
+    <string name="profile_equipment_notes">Другое снаряжение</string>
+</resources>

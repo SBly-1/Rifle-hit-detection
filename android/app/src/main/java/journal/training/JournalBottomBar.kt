@@ -6,10 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,8 +18,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -50,7 +46,6 @@ internal fun JournalBottomBar(
         }
     }
 }
-
 @Composable
 private fun RowScope.BarItem(icon: Int, label: Int, onClick: () -> Unit, selected: Boolean? = null, actionLabel: Int = label) {
     val colors = MaterialTheme.colorScheme
@@ -67,21 +62,5 @@ private fun RowScope.BarItem(icon: Int, label: Int, onClick: () -> Unit, selecte
             Modifier.size(22.dp), tint = foreground)
         if (showLabel) Text(stringResource(label), maxLines = 1, style = MaterialTheme.typography.labelSmall,
             color = foreground)
-    }
-}
-
-@Composable
-internal fun JournalProfile(entries: List<HistoryEntry>) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text(stringResource(R.string.nav_profile), Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium)
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.profile_training_count, entries.size), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.history_series_count, entries.sumOf { it.seriesCount }))
-            }
-        }
     }
 }
