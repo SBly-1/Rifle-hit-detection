@@ -1,5 +1,6 @@
 package journal.training
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
@@ -14,6 +15,9 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,7 +33,8 @@ import kotlin.math.roundToInt
 
 @Composable
 internal fun SwipeToRevealDelete(
-    onOpen: () -> Unit, onDelete: () -> Unit, content: @Composable (Modifier, onClick: () -> Unit) -> Unit,
+    modifier: Modifier, onOpen: () -> Unit, onDelete: () -> Unit,
+    content: @Composable (Modifier, Shape, onClick: () -> Unit) -> Unit,
 ) {
     val label = stringResource(R.string.delete_training_confirm)
     val reveal = stringResource(R.string.show_training_delete)
@@ -46,7 +51,9 @@ internal fun SwipeToRevealDelete(
     }
     val scope = rememberCoroutineScope()
     val exposed by remember(state) { derivedStateOf { state.requireOffset() < 0f } }
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+    val outline = RoundedCornerShape(18.dp)
+    Box(modifier.fillMaxWidth().clip(outline)
+        .background(if (exposed) MaterialTheme.colorScheme.errorContainer else Color.Transparent)
         .anchoredDraggable(state, reverseDirection = false, orientation = Orientation.Horizontal)) {
         if (exposed) {
             Box(Modifier.matchParentSize(), contentAlignment = AbsoluteAlignment.CenterRight) {
@@ -66,7 +73,7 @@ internal fun SwipeToRevealDelete(
                 true
             })
         }
-        content(card) {
+        content(card, if (exposed) RectangleShape else outline) {
             if (exposed) scope.launch { state.animateTo(false) } else onOpen()
         }
     }

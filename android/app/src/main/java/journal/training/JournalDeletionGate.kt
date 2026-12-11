@@ -1,57 +1,46 @@
 package journal.training
 
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 
-/** Replay committed deletion requests before exposing editable cards, including after process death. */
+/** Keep requested rows hidden until both Room and the editing buffers reflect the deletion. */
 @Composable
 internal fun JournalDeletionGate(
     dao: JournalDao,
     drafts: TrainingDraftStore,
-    content: @Composable (refreshRequests: () -> Unit) -> Unit,
+    history: State<List<HistoryEntry>?>,
+    content: @Composable (pending: Set<String>, refreshRequests: () -> Unit) -> Unit,
 ) {
-    var pending by remember(drafts) { mutableStateOf(drafts.pendingDeletions()) }
-    var retry by remember { mutableStateOf(0) }
+    var pending by remember(drafts) { mutableStateOf(drafts.pendingDeletions().toSet()) }
+    var retry by remember { mutableIntStateOf(0) }
     var failed by remember { mutableStateOf(false) }
-    val screens = rememberSaveableStateHolder()
-    if (pending.isEmpty()) {
-        screens.SaveableStateProvider("journal") { content { pending = drafts.pendingDeletions() } }
-        return
-    }
-
-    LaunchedEffect(pending, retry) {
+    val id = pending.firstOrNull()
+    LaunchedEffect(id, retry) {
+        if (id == null) return@LaunchedEffect
         failed = false
         try {
-            for (id in pending) {
-                dao.deleteTraining(id)
-                check(drafts.finishDeletion(id))
-            }
-            pending = drafts.pendingDeletions()
+            dao.deleteTraining(id)
+            check(drafts.finishDeletion(id))
+            snapshotFlow { history.value }.first { rows -> rows != null && rows.none { it.training.id == id } }
+            pending = pending - id
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             failed = true
         }
     }
-    Column(Modifier.safeDrawingPadding()) {
-        if (failed) {
-            Text(stringResource(R.string.delete_training_error))
+
+    content(pending) { pending = pending + drafts.pendingDeletions() }
+    if (failed) AlertDialog(
+        onDismissRequest = {},
+        text = { Text(stringResource(R.string.delete_training_error)) },
+        confirmButton = {
             TextButton(onClick = { retry++ }) { Text(stringResource(R.string.retry_training_deletion)) }
-        } else {
-            CircularProgressIndicator()
-        }
-    }
+        },
+    )
 }

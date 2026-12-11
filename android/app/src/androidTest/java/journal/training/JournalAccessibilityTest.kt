@@ -101,7 +101,8 @@ class JournalAccessibilityTest {
 
     @Test fun historyScrollsBehindTheBarAndLastCardClearsThePlus() {
         val entries = (1..18).map {
-            HistoryEntry(TrainingRow(it.toString(), "2026-01-01", "Карточка $it"), seriesCount = 1)
+            val day = if (it <= 9) "2026-01-02" else "2026-01-01"
+            HistoryEntry(TrainingRow(it.toString(), day, "Карточка $it"), seriesCount = 1)
         }
         val opened = AtomicInteger()
         withScreen({
@@ -110,19 +111,32 @@ class JournalAccessibilityTest {
         }, fontScale = 1f) {
             fun bounds(node: AccessibilityNodeInfo) = Rect().also(node::getBoundsInScreen)
             fun listFor(label: AccessibilityNodeInfo) = generateSequence(label) { it.parent }.first { it.isScrollable }
-            val listBounds = bounds(listFor(awaitNode(entries.first().training.title)))
+            val first = entries.first().training.title
+            val list = listFor(awaitNode(first))
+            val listBounds = bounds(list)
+            val heading = context.getString(R.string.history_section)
+            val headingBounds = bounds(awaitNode(heading))
+            val firstDay = "2 января 2026 · пятница"
+            val dateBounds = bounds(awaitNode(firstDay))
             val tab = bounds(awaitNode(context.getString(R.string.nav_records)))
             assertTrue("Список должен продолжаться за панелью", listBounds.bottom >= tab.bottom)
 
             val last = entries.last().training
-            listFor(awaitNode(last.title, scroll = true)).performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             val plusTop = bounds(awaitNode(context.getString(R.string.add_training))).top
+            scrollHistoryUntil(list, forward = true) { cardClearsPlus(last.title, plusTop) }
             awaitNode(last.title) { label ->
                 val card = generateSequence(label) { it.parent }.first { it.isClickable }
                 bounds(card).bottom <= plusTop
             }
+            val nextDay = awaitNode("1 января 2026 · четверг")
+            assertEquals(dateBounds.top, bounds(nextDay).top)
+            assertEquals(headingBounds, bounds(awaitNode(heading)))
             click(last.title)
             assertEquals(last.id.toInt(), opened.get())
+
+            scrollHistoryUntil(list, forward = false) { nodes().any { matches(it, first) && it.isVisibleToUser } }
+            awaitNode(firstDay) { bounds(it).top == dateBounds.top }
+            assertEquals(headingBounds, bounds(awaitNode(heading)))
         }
     }
 
@@ -135,6 +149,7 @@ class JournalAccessibilityTest {
         val saved = row("А")
         val draft = row("Б")
         val keep = row("В")
+        val earlierInList = (1..12).map { row("Запись $it").copy(date = "2026-01-02") }
         val delete = context.getString(R.string.delete_training_confirm)
         fun cardBounds(title: String): Rect {
             val label = awaitNode(title, scroll = true)
@@ -144,34 +159,30 @@ class JournalAccessibilityTest {
         fun swipe(rect: Rect, left: Boolean) {
             val start = rect.left + rect.width() * (if (left) .85f else .15f)
             val end = rect.left + rect.width() * (if (left) .15f else .85f)
-            val down = SystemClock.uptimeMillis()
-            for (step in 0..10) {
-                val action = when (step) {
-                    0 -> MotionEvent.ACTION_DOWN
-                    10 -> MotionEvent.ACTION_UP
-                    else -> MotionEvent.ACTION_MOVE
-                }
-                val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
-                    start + (end - start) * step / 10f, rect.exactCenterY(), 0)
-                event.source = InputDevice.SOURCE_TOUCHSCREEN
-                try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
-                SystemClock.sleep(16)
-            }
-            instrumentation.uiAutomation.waitForIdle(300, 5_000)
+            swipeScreen(Offset(start, rect.exactCenterY()), Offset(end, rect.exactCenterY()))
         }
         try {
             runBlocking {
                 dao.insertTraining(saved)
                 dao.addSeries(saved.id, null)
                 dao.insertTraining(keep)
+                earlierInList.forEach { dao.insertTraining(it) }
             }
             assertTrue(drafts.putCard(draft))
             withScreen({ TrainingJournal(dao) }, fontScale = 1f) {
                 awaitNode(context.getString(R.string.history_calendar))
                 val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, prefix) }
                 assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
-                awaitNode(context.getString(R.string.history_results_count, 3))
-                instrumentation.uiAutomation.waitForIdle(300, 5_000)
+                awaitNode(context.getString(R.string.history_results_count, earlierInList.size + 3))
+                val tab = awaitNode(context.getString(R.string.nav_records))
+                val newest = earlierInList.minBy { it.id }
+                val list = generateSequence(awaitNode(newest.title)) { it.parent }.first { it.isScrollable }
+                val plusTop = Rect().also(awaitNode(context.getString(R.string.add_training))::getBoundsInScreen).top
+                fun showLastOf(rows: List<TrainingRow>) {
+                    val lastTitle = rows.maxBy { it.id }.title
+                    scrollHistoryUntil(list, forward = true) { cardClearsPlus(lastTitle, plusTop) }
+                }
+                showLastOf(listOf(saved, draft, keep))
                 val savedBounds = cardBounds(saved.title)
                 swipe(savedBounds, left = true)
                 awaitNode(delete) { node ->
@@ -180,12 +191,17 @@ class JournalAccessibilityTest {
                 swipe(savedBounds, left = false)
                 awaitNode(saved.title) { nodes().none { matches(it, delete) } }
                 for (target in listOf(saved, draft)) {
+                    showLastOf(if (target == saved) listOf(saved, draft, keep) else listOf(draft, keep))
                     swipe(cardBounds(target.title), left = true)
                     click(delete)
                     awaitNode(keep.title) { nodes().none { matches(it, target.title) } }
-                    assertTrue(nodes().any { it.isEditable && it.text?.contains(prefix) == true })
+                    assertEquals("Панель пересоздалась при удалении", tab, awaitNode(context.getString(R.string.nav_records)))
+                    assertFalse("Список вернулся к первым тренировкам", nodes().any { matches(it, newest.title) && it.isVisibleToUser })
                 }
-                assertEquals(listOf(keep.id), runBlocking { dao.observeTrainings().first() }.map { it.id })
+                val remaining = runBlocking {
+                    withTimeout(5_000) { dao.observeTrainings().first { rows -> rows.none { it.id == saved.id } } }
+                }
+                assertEquals((earlierInList + keep).map { it.id }.toSet(), remaining.map { it.id }.toSet())
                 assertTrue(runBlocking { dao.observeSeries(saved.id).first() }.isEmpty())
                 assertNull(drafts.card(draft.id))
             }
@@ -489,6 +505,44 @@ class JournalAccessibilityTest {
             } }
             check()
         }
+    }
+
+    private fun cardClearsPlus(title: String, plusTop: Int): Boolean {
+        val label = nodes().firstOrNull { matches(it, title) && it.isVisibleToUser } ?: return false
+        val card = generateSequence(label) { it.parent }.first { it.isClickable }
+        return Rect().also(card::getBoundsInScreen).bottom <= plusTop
+    }
+
+    private fun scrollHistoryUntil(list: AccessibilityNodeInfo, forward: Boolean, ready: () -> Boolean) {
+        val rect = Rect().also(list::getBoundsInScreen)
+        val x = rect.left + rect.width() * .35f
+        val top = rect.top + rect.height() * .20f
+        val bottom = rect.top + rect.height() * .65f
+        val start = if (forward) bottom else top
+        val end = if (forward) top else bottom
+        repeat(24) {
+            if (ready()) return
+            swipeScreen(Offset(x, start), Offset(x, end))
+            SystemClock.sleep(500)
+        }
+        fail("Список не дошёл до края")
+    }
+
+    private fun swipeScreen(start: Offset, end: Offset) {
+        val down = SystemClock.uptimeMillis()
+        for (step in 0..10) {
+            val action = when (step) {
+                0 -> MotionEvent.ACTION_DOWN
+                10 -> MotionEvent.ACTION_UP
+                else -> MotionEvent.ACTION_MOVE
+            }
+            val at = start + (end - start) * (step / 10f)
+            val event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, at.x, at.y, 0)
+            event.source = InputDevice.SOURCE_TOUCHSCREEN
+            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+            SystemClock.sleep(16)
+        }
+        instrumentation.uiAutomation.waitForIdle(300, 5_000)
     }
 
     private fun click(label: String, scroll: Boolean = false) {

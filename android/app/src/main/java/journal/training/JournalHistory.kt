@@ -1,6 +1,7 @@
 package journal.training
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -9,13 +10,13 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -73,11 +74,13 @@ internal fun JournalHome(
             modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                JournalBottomBar(profileOpen,
-                    onRecords = { profileOpen = false },
-                    onSettings = { focus.clearFocus(); settingsOpen = true },
-                    onProfile = { focus.clearFocus(); profileOpen = true },
-                )
+                Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
+                    JournalBottomBar(profileOpen,
+                        onRecords = { profileOpen = false },
+                        onSettings = { focus.clearFocus(); settingsOpen = true },
+                        onProfile = { focus.clearFocus(); profileOpen = true },
+                    )
+                }
             },
             floatingActionButton = {
                 if (!profileOpen) FloatingActionButton(
@@ -107,18 +110,20 @@ private fun HistoryFeed(
 ) {
     val visibleEntries = remember(entries, filter) { entries.filter { filter.matches(it.training) } }
     val days = remember(visibleEntries) { historyByDate(visibleEntries) }
-    LazyColumn(
-        Modifier.fillMaxSize(), state = listState,
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = bottomPadding),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        item(key = "filters") {
-            HistoryControls(filter, onFilterChange)
-        }
-        if (!filter.active) item(key = "week") { WeekOverview(entries, onProgress) }
-        item(key = "history-heading") {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val controlsMaxHeight = maxHeight * .55f
+        val controlsScroll = rememberScrollState()
+        Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = controlsMaxHeight)
+                    .verticalScroll(controlsScroll, enabled = controlsScroll.maxValue > 0).padding(top = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                HistoryControls(filter, onFilterChange)
+                if (!filter.active) WeekOverview(entries, onProgress)
+            }
             Row(
-                Modifier.fillMaxWidth().padding(top = 4.dp),
+                Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -139,29 +144,37 @@ private fun HistoryFeed(
                     Icon(painterResource(R.drawable.ic_history_progress), stringResource(R.string.period_progress))
                 }
             }
-        }
-        if (days.isEmpty()) item(key = "empty") {
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(stringResource(if (filter.active) R.string.history_no_matches else R.string.empty_journal),
-                        style = MaterialTheme.typography.titleMedium)
-                    if (!filter.active) Text(stringResource(R.string.history_empty_hint),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            LazyColumn(
+                Modifier.fillMaxWidth().weight(1f), state = listState,
+                contentPadding = PaddingValues(bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (days.isEmpty()) item(key = "empty") {
+                    Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(stringResource(if (filter.active) R.string.history_no_matches else R.string.empty_journal),
+                                style = MaterialTheme.typography.titleMedium)
+                            if (!filter.active) Text(stringResource(R.string.history_empty_hint),
+                                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
                 }
-            }
-        }
-        for ((date, dayEntries) in days) {
-            item(key = "day/$date", contentType = "day") {
-                Row(Modifier.fillMaxWidth().padding(top = 5.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(date.format(historyDate), Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
-                }
-            }
-            items(dayEntries, key = { "training/${it.training.id}" }, contentType = { "training" }) { entry ->
-                SwipeToRevealDelete(onOpen = { onOpen(entry.training.id) }, onDelete = { onDelete(entry.training.id) }) { modifier, onClick ->
-                    HistoryCard(entry, modifier, onClick)
+                for ((date, dayEntries) in days) {
+                    stickyHeader(key = "day/$date", contentType = "day") {
+                        Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(date.format(historyDate), Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                    items(dayEntries, key = { "training/${it.training.id}" }, contentType = { "training" }) { entry ->
+                        SwipeToRevealDelete(Modifier.animateItem(), onOpen = { onOpen(entry.training.id) },
+                            onDelete = { onDelete(entry.training.id) }) { modifier, shape, onClick ->
+                            HistoryCard(entry, modifier, shape, onClick)
+                        }
+                    }
                 }
             }
         }
@@ -186,11 +199,11 @@ internal fun JournalSettingsDialog(dao: JournalDao, onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun HistoryCard(entry: HistoryEntry, modifier: Modifier, onClick: () -> Unit) {
+private fun HistoryCard(entry: HistoryEntry, modifier: Modifier, shape: Shape, onClick: () -> Unit) {
     val row = entry.training
     val colors = MaterialTheme.colorScheme
     Surface(onClick = onClick, modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp), color = colors.surfaceContainerLowest, contentColor = colors.onSurface,
+        shape = shape, color = colors.surfaceContainerLowest, contentColor = colors.onSurface,
         border = BorderStroke(1.dp, colors.outlineVariant)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
