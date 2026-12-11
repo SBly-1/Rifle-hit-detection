@@ -25,9 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.room.Embedded
+import androidx.compose.ui.platform.LocalConfiguration
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 data class HistoryEntry(@Embedded val training: TrainingRow, val seriesCount: Int)
 
@@ -49,8 +49,6 @@ internal fun mergeJournalHistory(persisted: List<HistoryEntry>, drafts: List<Tra
 
 internal fun historyByDate(entries: List<HistoryEntry>): Map<LocalDate, List<HistoryEntry>> =
     entries.groupBy { LocalDate.parse(it.training.date) }
-
-private val historyDate = DateTimeFormatter.ofPattern("d MMMM yyyy · EEEE", Locale.forLanguageTag("ru"))
 
 @Composable
 internal fun JournalHome(
@@ -110,6 +108,8 @@ private fun HistoryFeed(
 ) {
     val visibleEntries = remember(entries, filter) { entries.filter { filter.matches(it.training) } }
     val days = remember(visibleEntries) { historyByDate(visibleEntries) }
+    val locale = LocalConfiguration.current.locales[0]
+    val historyDate = remember(locale) { DateTimeFormatter.ofPattern("d MMMM yyyy · EEEE", locale) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val controlsMaxHeight = maxHeight * .55f
         val controlsScroll = rememberScrollState()
@@ -189,6 +189,8 @@ internal fun JournalSettingsDialog(dao: JournalDao, onDismiss: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 JournalAppearancePicker()
+                HorizontalDivider()
+                JournalLanguagePicker()
                 HorizontalDivider()
                 BackupActions(dao)
                 PrivacyPolicyAction()

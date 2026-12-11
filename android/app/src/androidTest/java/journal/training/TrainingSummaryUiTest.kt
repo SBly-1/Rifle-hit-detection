@@ -44,7 +44,7 @@ class TrainingSummaryUiTest {
                 expectTotals(2, 1, 2, "8", "4")
 
                 dao.replaceResult(first, eight.id, "6.5")
-                expectTotals(2, 1, 2, "6,5", "3,25")
+                expectTotals(2, 1, 2, "6.5", "3.25")
                 dao.deleteSeries(first)
                 expectTotals(1, 0, 1, "0", "0")
                 dao.deleteSeries(second)
@@ -58,7 +58,9 @@ class TrainingSummaryUiTest {
 
     private fun expectTotals(series: Int, photos: Int, scores: Int, sum: String, average: String) {
         awaitLabel(context.getString(R.string.summary_counts, series, photos, scores))
-        awaitLabel(context.getString(R.string.summary_values, sum, average))
+        val language = context.resources.configuration.locales[0].language
+        val separator = if (language == "en") '.' else ','
+        awaitLabel(context.getString(R.string.summary_values, sum.replace('.', separator), average.replace('.', separator)))
     }
 
     private fun awaitLabel(label: String): AccessibilityNodeInfo {

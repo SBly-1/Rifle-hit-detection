@@ -47,6 +47,9 @@ class JournalAccessibilityTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
 
+    private fun expectedDecimal(value: String): String =
+        if (context.resources.configuration.locales[0].language == "en") value else value.replace('.', ',')
+
     @Test fun coffeeThemesSwitchFromSettingsAndSurviveRelaunch() {
         val original = JournalAppearance.read(context)
         val choices = if (original == JournalAppearance.Light) listOf(JournalAppearance.Dark, JournalAppearance.Light)
@@ -222,7 +225,7 @@ class JournalAccessibilityTest {
                 NumberPad(chosen::set)
             }
         }) {
-            val existing = context.getString(R.string.pad_cell_value, 1, "4,5")
+            val existing = context.getString(R.string.pad_cell_value, 1, expectedDecimal("4.5"))
             assertSelected(existing)
             val newCell = context.getString(R.string.pad_new_cell)
             click(newCell)
@@ -261,7 +264,7 @@ class JournalAccessibilityTest {
             val board = context.getString(R.string.target_board)
             withScreen(screen, fontScale = 1f) {
                 val bounds = Rect().also(awaitNode(board)::getBoundsInScreen)
-                awaitNode(context.getString(R.string.target_totals, 2, "10,5"))
+                awaitNode(context.getString(R.string.target_totals, 2, expectedDecimal("10.5")))
                 for (id in listOf(R.string.mode_keyboard, R.string.mode_cells, R.string.mode_photo, R.string.mode_sheet)) {
                     assertFalse(nodes().any { matches(it, context.getString(id)) })
                 }
@@ -288,10 +291,10 @@ class JournalAccessibilityTest {
                 assertEquals(marks.map { it.resultId }, runBlocking { dao.results(series) }.takeLast(2).map { it.id })
             }
             withScreen(screen, fontScale = 1f) {
-                awaitNode(context.getString(R.string.target_totals, 4, "25,5"))
+                awaitNode(context.getString(R.string.target_totals, 4, expectedDecimal("25.5")))
                 click(context.getString(R.string.target_undo))
                 targetPoints(1)
-                awaitNode(context.getString(R.string.target_totals, 3, "20,5"))
+                awaitNode(context.getString(R.string.target_totals, 3, expectedDecimal("20.5")))
                 click(context.getString(R.string.target_old_sheet))
                 awaitNode(context.getString(R.string.photo_blank))
                 assertFalse(nodes().any { matches(it, context.getString(R.string.photo_edit_mode)) })

@@ -54,21 +54,27 @@ internal fun JournalAppearancePicker() {
             style = MaterialTheme.typography.titleMedium)
         Column(Modifier.selectableGroup()) {
             for (option in JournalAppearance.entries) {
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                        .selectable(selected = option == selected, role = Role.RadioButton, onClick = {
-                            if (option != selected && activity != null) {
-                                option.save(context)
-                                activity.recreate()
-                            }
-                        }).padding(horizontal = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = option == selected, onClick = null)
-                    Text(stringResource(option.label), style = MaterialTheme.typography.bodyLarge)
+                SettingsChoice(option.label, option == selected) {
+                    if (option != selected && activity != null) {
+                        option.save(context)
+                        activity.recreate()
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun SettingsChoice(label: Int, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(stringResource(label), style = MaterialTheme.typography.bodyLarge)
     }
 }

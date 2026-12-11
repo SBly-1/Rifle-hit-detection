@@ -45,7 +45,7 @@ internal fun MarkScoreEditor(
     var open by rememberSaveable(mark.id) { mutableStateOf(false) }
     val linkedIndex = scores.indexOfFirst { it.id == mark.resultId }
     val linked = scores.getOrNull(linkedIndex)
-    val value = (linked?.value ?: mark.value)?.replace('.', ',')
+    val value = (linked?.value ?: mark.value)?.localizedScore()
     OutlinedButton(onClick = { open = true }, enabled = enabled) {
         Text(value?.let { stringResource(R.string.mark_score_value, it) } ?: stringResource(R.string.mark_score_empty))
     }
@@ -95,12 +95,12 @@ internal fun MarkScoreEditor(
                     ScoreMode.Existing -> Box {
                         OutlinedButton(onClick = { menuOpen = true }, enabled = enabled && scores.isNotEmpty()) {
                             Text(if (index < 0) stringResource(R.string.mark_pick_cell)
-                                else stringResource(R.string.mark_cell_label, index + 1, scores[index].value.replace('.', ',')))
+                                else stringResource(R.string.mark_cell_label, index + 1, scores[index].value.localizedScore()))
                         }
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             scores.forEachIndexed { at, row ->
                                 DropdownMenuItem(text = {
-                                    Text(stringResource(R.string.mark_cell_label, at + 1, row.value.replace('.', ',')))
+                                    Text(stringResource(R.string.mark_cell_label, at + 1, row.value.localizedScore()))
                                 }, onClick = { resultId = row.id; menuOpen = false })
                             }
                         }
