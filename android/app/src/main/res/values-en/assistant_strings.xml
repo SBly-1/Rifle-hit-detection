@@ -1,0 +1,25 @@
+<resources>
+    <string name="assistant_title">Journal AI assistant</string>
+    <string name="assistant_close">Collapse assistant</string>
+    <string name="assistant_privacy">For the selected question, GigaChat receives dates, times, and entry counts. Titles, notes, and photos stay on your device.</string>
+    <string name="assistant_connect">Connect GigaChat</string>
+    <string name="assistant_change_key">Change GigaChat connection</string>
+    <string name="assistant_key">Authorization key (Base64)</string>
+    <string name="assistant_remove_key">Remove key</string>
+    <string name="assistant_scope_personal">Personal project</string>
+    <string name="assistant_scope_business">Business · prepaid</string>
+    <string name="assistant_scope_corporate">Business · postpaid</string>
+    <string name="assistant_question_period">What happened in this period?</string>
+    <string name="assistant_question_compare">Compare the last two sessions</string>
+    <string name="assistant_empty_period">There are no completed sessions in this period.</string>
+    <string name="assistant_need_two">Select a period with two completed sessions to compare them.</string>
+    <string name="assistant_wait">Please wait…</string>
+    <string name="assistant_sources">Journal entries</string>
+    <string name="assistant_source_limit">Showing %1$d of %2$d entries</string>
+    <string name="assistant_storage_error">Could not save or read the key on this device. Check the connection in the assistant card.</string>
+    <string name="assistant_auth_error">GigaChat rejected the request. Check the authorization key and project type.</string>
+    <string name="assistant_limit_error">GigaChat limited requests. Try again later.</string>
+    <string name="assistant_tls_error">Could not verify the GigaChat certificate.</string>
+    <string name="assistant_network_error">Could not reach GigaChat. Check your internet connection and try again.</string>
+    <string name="assistant_service_error">GigaChat did not return an answer. Try again later.</string>
+</resources>

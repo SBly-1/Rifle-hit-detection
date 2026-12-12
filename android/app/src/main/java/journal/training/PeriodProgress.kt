@@ -162,7 +162,9 @@ internal fun periodCounts(history: List<HistoryEntry>, range: ProgressRange): Pe
 private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu")
 
 @Composable
-internal fun PeriodProgressScreen(dao: JournalDao, modifier: Modifier, onBack: () -> Unit) {
+internal fun PeriodProgressScreen(
+    dao: JournalDao, history: List<HistoryEntry>, modifier: Modifier, onBack: () -> Unit, onOpen: (String) -> Unit,
+) {
     var period by rememberSaveable { mutableStateOf(ProgressPeriod.Week) }
     var anchor by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
     val range = remember(period, anchor) { period.range(LocalDate.parse(anchor)) }
@@ -186,6 +188,7 @@ internal fun PeriodProgressScreen(dao: JournalDao, modifier: Modifier, onBack: (
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.titleSmall)
             PeriodArrow(true) { anchor = period.shift(range.first, 1).toString() }
         }
+        JournalAssistant(history, range, onOpen)
         key(dao, range) {
             val days by remember { dao.observeDailyResults(range.first.toString(), range.endExclusive.toString()) }
                 .collectAsState(initial = null)

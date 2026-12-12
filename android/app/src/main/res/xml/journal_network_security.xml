@@ -1,0 +1,11 @@
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="false">
+        <domain>api.giga.chat</domain>
+        <domain>ngw.devices.sberbank.ru</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/gigachat_root_ca" />
+        </trust-anchors>
+    </domain-config>
+</network-security-config>
