@@ -50,6 +50,22 @@ abstract class MarkEdits : ScoreEdits() {
     @Query("DELETE FROM marks WHERE id = :id")
     protected abstract suspend fun removeMark(id: String)
 
+    @Query("SELECT * FROM marks WHERE seriesId = :seriesId AND page = 'Target'")
+    protected abstract suspend fun targetPoints(seriesId: String): List<MarkRow>
+
+    @Query("UPDATE series SET centerX = :x, centerY = :y WHERE id = :id")
+    protected abstract suspend fun updateSeriesCenter(id: String, x: Double?, y: Double?)
+
+    protected suspend fun recalculateTargetCenter(seriesId: String) {
+        val points = targetPoints(seriesId)
+        if (points.isEmpty()) {
+            updateSeriesCenter(seriesId, null, null)
+        } else {
+            val center = AirRifleTarget.groupCenter(points.map { it.x to it.y })
+            updateSeriesCenter(seriesId, center?.first, center?.second)
+        }
+    }
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     protected abstract suspend fun rememberMarkUndo(undo: MarkUndo)
 
@@ -69,6 +85,7 @@ abstract class MarkEdits : ScoreEdits() {
         val row = MarkRow(seriesId = seriesId, page = page, position = nextMarkPosition(seriesId, page), x = x, y = y)
         insertMark(row)
         record(row, MarkChange.Add)
+        if (page == MarkPage.Target) recalculateTargetCenter(seriesId)
         return row.id
     }
 
@@ -79,6 +96,7 @@ abstract class MarkEdits : ScoreEdits() {
         if (old.x == x && old.y == y) return
         setCoordinates(id, x, y)
         record(old, MarkChange.Move)
+        if (page == MarkPage.Target) recalculateTargetCenter(seriesId)
     }
 
     @Transaction
@@ -86,6 +104,7 @@ abstract class MarkEdits : ScoreEdits() {
         val old = mark(seriesId, page, id) ?: return
         removeMark(id)
         record(old, MarkChange.Delete)
+        if (page == MarkPage.Target) recalculateTargetCenter(seriesId)
     }
 
     @Transaction
@@ -100,6 +119,7 @@ abstract class MarkEdits : ScoreEdits() {
             }
         }
         clearMarkUndo(seriesId, page)
+        if (page == MarkPage.Target) recalculateTargetCenter(seriesId)
         return undo.markId.takeUnless { undo.change == MarkChange.Add }
     }
 }

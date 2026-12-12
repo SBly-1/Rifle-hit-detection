@@ -21,6 +21,28 @@ class PeriodProgressTest {
     }
 
     @Test
+    fun targetGroupAreaIsAveragedAcrossSeriesInEachDay() {
+        val week = ProgressPeriod.Week.range(LocalDate.parse("2026-12-07"))
+        val points = listOf(
+            TargetGroupPoint("2026-12-07", "one", .2, .2),
+            TargetGroupPoint("2026-12-07", "one", .6, .6),
+            TargetGroupPoint("2026-12-07", "two", .5, .5),
+            TargetGroupPoint("2026-12-08", "three", .4, .4),
+            TargetGroupPoint("2026-12-14", "outside", .5, .5),
+        )
+        val groups = dailyGroupAreas(points, week)
+        assertEquals(listOf("2026-12-07", "2026-12-08"), groups.map { it.date })
+        assertEquals(2, groups.first().groups)
+        assertEquals(1, groups[1].groups)
+        assertEquals(
+            (AirRifleTarget.groupAreaMm2(listOf(.2 to .2, .6 to .6)) +
+                AirRifleTarget.groupAreaMm2(listOf(.5 to .5))) / 2.0,
+            groups.first().averageAreaMm2,
+            1e-9,
+        )
+    }
+
+    @Test
     fun frequencyIncludesScorelessCardsAndHistoryUsesOnlyCellsOfSelectedExercise(): Unit = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()

@@ -14,6 +14,39 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class MarkEditorTest {
     @Test
+    fun targetGroupCenterRecalculatesAfterRecordUndoAndRedo() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val filename = "group-center-${UUID.randomUUID()}.db"
+        val database = Room.databaseBuilder(context, JournalDatabase::class.java, filename).build()
+        try {
+            val dao = database.journalDao()
+            dao.insertTraining(TrainingRow("t", "2026-12-11", "Группа"))
+            val series = dao.addSeries("t", null)
+
+            assertTrue(dao.recordTargetPoint(series, 0.2, 0.4))
+            assertTrue(dao.recordTargetPoint(series, 0.6, 0.8))
+            var row = dao.observeSeriesRow(series).first()!!
+            val recordedCenter = AirRifleTarget.groupCenter(listOf(.2 to .4, .6 to .8))!!
+            assertEquals(recordedCenter.first, row.centerX!!, 1e-9)
+            assertEquals(recordedCenter.second, row.centerY!!, 1e-9)
+
+            val last = dao.observeMarks(series, MarkPage.Target).first().last()
+            val edit = dao.removeLastTargetPoint(series, last.id)!!
+            row = dao.observeSeriesRow(series).first()!!
+            assertEquals(0.2, row.centerX!!, 1e-9)
+            assertEquals(0.4, row.centerY!!, 1e-9)
+
+            assertTrue(dao.restoreTargetPoint(edit))
+            row = dao.observeSeriesRow(series).first()!!
+            assertEquals(recordedCenter.first, row.centerX!!, 1e-9)
+            assertEquals(recordedCenter.second, row.centerY!!, 1e-9)
+        } finally {
+            database.close()
+            context.deleteDatabase(filename)
+        }
+    }
+
+    @Test
     fun changesUndoAcrossReopenAndStayOnTheirOwnSheet() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val filename = "marks-${UUID.randomUUID()}.db"
