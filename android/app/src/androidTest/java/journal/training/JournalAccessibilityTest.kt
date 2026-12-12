@@ -289,10 +289,7 @@ class JournalAccessibilityTest {
                 enter("Alex")
                 tap(R.string.series_save)
                 awaitNode(context.getString(R.string.profile_photo))
-                instrumentation.uiAutomation.waitForIdle(400, 5_000)
-                val nameBounds = Rect().also(awaitNode("Alex")::getBoundsInScreen)
-                val nameCenter = Offset(nameBounds.exactCenterX(), nameBounds.exactCenterY())
-                swipeScreen(nameCenter, nameCenter)
+                click("Alex")
                 enter("Discard")
                 tap(R.string.series_cancel)
                 awaitNode("Alex")
@@ -383,11 +380,7 @@ class JournalAccessibilityTest {
                 }
             }, fontScale = 1f) {
                 fun change(label: Int, confirm: Boolean) {
-                    val bounds = Rect().also(awaitNode(context.getString(label))::getBoundsInScreen)
-                    val x = if (label == R.string.profile_choose_cover) bounds.right - bounds.width() * 0.1f
-                        else bounds.exactCenterX()
-                    val point = Offset(x, bounds.exactCenterY())
-                    swipeScreen(point, point)
+                    click(context.getString(label))
                     click(context.getString(if (confirm) R.string.series_save else R.string.series_cancel))
                     awaitNode("Alex")
                 }
