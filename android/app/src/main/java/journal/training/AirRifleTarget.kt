@@ -108,6 +108,18 @@ internal object AirRifleTarget {
         return lower + upper
     }
 
+    fun groupAreaMm2(points: List<Pair<Double, Double>>): Double {
+        val boundary = groupBoundary(points)
+        if (boundary.isEmpty()) return 0.0
+        var twiceArea = 0.0
+        for (i in boundary.indices) {
+            val a = boundary[i]
+            val b = boundary[(i + 1) % boundary.size]
+            twiceArea += a.first * b.second - b.first * a.second
+        }
+        return kotlin.math.abs(twiceArea) / 2.0 * viewWidthMm * viewWidthMm
+    }
+
     private fun cross(a: Pair<Double, Double>, b: Pair<Double, Double>, c: Pair<Double, Double>): Double =
         (b.first - a.first) * (c.second - a.second) -
             (b.second - a.second) * (c.first - a.first)

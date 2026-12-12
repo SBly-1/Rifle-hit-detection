@@ -7,6 +7,8 @@
     <string name="progress_daily_shots">Выстрелов за день</string>
     <string name="progress_no_shots">За этот период нет записанных выстрелов</string>
     <string name="progress_daily_average">Средний балл за день</string>
+    <string name="progress_daily_group_area">Средняя площадь кучности за день, мм²</string>
+    <string name="progress_no_groups">За этот период нет кучностей на мишени</string>
     <string name="progress_empty_chart">За этот период нет оценок</string>
     <string name="progress_previous">Раньше</string>
     <string name="progress_next">Позже</string>

@@ -2,13 +2,9 @@ package journal.training
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -48,6 +44,32 @@ data class PeriodScore(
     val seriesName: String?,
     val value: String,
 )
+
+data class TargetGroupPoint(
+    val date: String,
+    val seriesId: String,
+    val x: Double,
+    val y: Double,
+)
+
+data class DailyGroupArea(val date: String, val averageAreaMm2: Double, val groups: Int)
+
+internal fun dailyGroupAreas(points: List<TargetGroupPoint>, range: ProgressRange): List<DailyGroupArea> {
+    val areasByDay = linkedMapOf<String, MutableList<Double>>()
+    val start = range.first.toEpochDay()
+    val end = range.endExclusive.toEpochDay()
+    points.groupBy { it.date }.forEach { (date, dayPoints) ->
+        val epoch = LocalDate.parse(date).toEpochDay()
+        if (epoch < start || epoch >= end) return@forEach
+        val areas = areasByDay.getOrPut(date) { mutableListOf() }
+        dayPoints.groupBy { it.seriesId }.values.forEach { seriesPoints ->
+            areas += AirRifleTarget.groupAreaMm2(seriesPoints.map { it.x to it.y })
+        }
+    }
+    return areasByDay.map { (date, areas) ->
+        DailyGroupArea(date, areas.average(), areas.size)
+    }.sortedBy { it.date }
+}
 
 internal data class ProgressRange(val first: LocalDate, val endExclusive: LocalDate)
 
@@ -118,8 +140,15 @@ internal fun PeriodProgressScreen(dao: JournalDao, modifier: Modifier, onBack: (
         key(dao, range) {
             val days by remember { dao.observeDailyResults(range.first.toString(), range.endExclusive.toString()) }
                 .collectAsState(initial = null)
+            val targetPoints by remember {
+                dao.observeTargetGroupPoints(range.first.toString(), range.endExclusive.toString())
+            }.collectAsState(initial = null)
+            val groups = remember(targetPoints, range) {
+                targetPoints?.let { dailyGroupAreas(it, range) }
+            }
             DailyResultsChart(range, days, showShotCounts = false)
             DailyResultsChart(range, days, showShotCounts = true)
+            DailyGroupAreaChart(range, groups)
         }
     }
 }

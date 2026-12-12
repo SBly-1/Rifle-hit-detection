@@ -160,6 +160,17 @@ abstract class JournalDao : ImportQueries() {
     """)
     abstract fun observeEarlierSeriesValues(seriesId: String): Flow<List<String>>
 
+    @Query("""
+        SELECT t.date AS date, m.seriesId AS seriesId, m.x AS x, m.y AS y
+        FROM marks AS m
+        JOIN series AS s ON s.id = m.seriesId
+        JOIN trainings AS t ON t.id = s.trainingId
+        WHERE m.page = 'Target' AND t.completed = 1
+          AND t.date >= :firstDay AND t.date < :endExclusive
+        ORDER BY t.date, m.seriesId, m.position
+    """)
+    abstract fun observeTargetGroupPoints(firstDay: String, endExclusive: String): Flow<List<TargetGroupPoint>>
+
     @Query("UPDATE marks SET resultId = :resultId, value = NULL WHERE id = :id")
     protected abstract suspend fun setMarkResult(id: String, resultId: String?)
 

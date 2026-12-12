@@ -46,6 +46,8 @@ class PeriodProgressUiTest {
                 await("$day: 8")
                 await(context.getString(R.string.progress_daily_shots))
                 await("$day: 1")
+                await(context.getString(R.string.progress_daily_group_area))
+                await(context.getString(R.string.progress_no_groups))
                 val added = dao.appendResults(series, listOf("0")).single()
                 await("$day: 2")
                 dao.deleteResult(series, added.id)
