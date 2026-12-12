@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -55,6 +56,61 @@ internal object AirRifleTarget {
         val distance = hypot(x - 0.5, y - 0.5) * viewWidthMm
         return (10 downTo 1).firstOrNull { distance <= diameter(it) / 2 + pelletRadiusMm + 1e-9 } ?: 0
     }
+
+    fun groupCenter(points: List<Pair<Double, Double>>): Pair<Double, Double>? {
+        val boundary = groupBoundary(points)
+        if (boundary.isEmpty()) return null
+        if (boundary.size == 1) return boundary.first()
+
+        var twiceArea = 0.0
+        var cx = 0.0
+        var cy = 0.0
+        for (i in boundary.indices) {
+            val a = boundary[i]
+            val b = boundary[(i + 1) % boundary.size]
+            val cross = a.first * b.second - b.first * a.second
+            twiceArea += cross
+            cx += (a.first + b.first) * cross
+            cy += (a.second + b.second) * cross
+        }
+        if (kotlin.math.abs(twiceArea) < 1e-12) {
+            return boundary.fold(0.0 to 0.0) { sum, point ->
+                sum.first + point.first / boundary.size to sum.second + point.second / boundary.size
+            }
+        }
+        cx /= 3.0 * twiceArea
+        cy /= 3.0 * twiceArea
+        return cx to cy
+    }
+
+    fun groupBoundary(points: List<Pair<Double, Double>>): List<Pair<Double, Double>> {
+        if (points.isEmpty()) return emptyList()
+        val expanded = points.flatMap { (x, y) ->
+            (0 until 24).map { index ->
+                val angle = index * 2.0 * Math.PI / 24.0
+                (x + pelletRadiusFraction * kotlin.math.cos(angle)) to
+                    (y + pelletRadiusFraction * kotlin.math.sin(angle))
+            }
+        }.distinct()
+        val sorted = expanded.sortedWith(compareBy<Pair<Double, Double>> { it.first }.thenBy { it.second })
+        val lower = mutableListOf<Pair<Double, Double>>()
+        for (point in sorted) {
+            while (lower.size >= 2 && cross(lower[lower.size - 2], lower.last(), point) <= 0.0) lower.removeAt(lower.lastIndex)
+            lower.add(point)
+        }
+        val upper = mutableListOf<Pair<Double, Double>>()
+        for (point in sorted.asReversed()) {
+            while (upper.size >= 2 && cross(upper[upper.size - 2], upper.last(), point) <= 0.0) upper.removeAt(upper.lastIndex)
+            upper.add(point)
+        }
+        lower.removeAt(lower.lastIndex)
+        upper.removeAt(upper.lastIndex)
+        return lower + upper
+    }
+
+    private fun cross(a: Pair<Double, Double>, b: Pair<Double, Double>, c: Pair<Double, Double>): Double =
+        (b.first - a.first) * (c.second - a.second) -
+            (b.second - a.second) * (c.first - a.first)
 }
 
 private const val touchZoom = 1.75f
@@ -93,7 +149,7 @@ internal class TargetViewport(width: Int, height: Int, clearance: Float, sideIns
 @Composable
 internal fun AirRifleTargetBoard(
     marks: List<MarkRow>, enabled: Boolean, onPlace: (Offset) -> Unit, modifier: Modifier = Modifier,
-    sideInset: Dp = 0.dp, scoresWithoutDirection: List<Int> = emptyList(),
+    sideInset: Dp = 0.dp, scoresWithoutDirection: List<Int> = emptyList(), groupCenter: Offset? = null,
 ) {
     val place by rememberUpdatedState(onPlace)
     val description = stringResource(R.string.target_board)
@@ -141,7 +197,7 @@ internal fun AirRifleTargetBoard(
                 }
             }.clip(shape).border(1.dp, MaterialTheme.colorScheme.outline, shape)) {
             drawRect(targetPaper)
-            drawTarget(side, marks, scoresWithoutDirection, null, targetPaper, labels)
+            drawTarget(side, marks, scoresWithoutDirection, null, targetPaper, labels, groupCenter)
         }
         // This layer draws outside the touchable square and never intercepts the drag.
         Canvas(Modifier.matchParentSize().clip(shape)) {
@@ -151,14 +207,14 @@ internal fun AirRifleTargetBoard(
             withTransform({
                 translate(origin.x, origin.y)
                 scale(touchZoom, touchZoom, pivot = Offset.Zero)
-            }) { drawTarget(side, marks, scoresWithoutDirection, point, targetPaper, labels) }
+            }) { drawTarget(side, marks, scoresWithoutDirection, point, targetPaper, labels, groupCenter) }
         }
     }
 }
 
 private fun DrawScope.drawTarget(
     side: Float, marks: List<MarkRow>, scoresWithoutDirection: List<Int>, preview: Offset?,
-    targetPaper: Color, labels: List<TextLayoutResult>,
+    targetPaper: Color, labels: List<TextLayoutResult>, groupCenter: Offset? = null,
 ) {
     val middle = Offset(side / 2, side / 2)
     drawCircle(targetInk, side * AirRifleTarget.radius(4), middle)
@@ -187,6 +243,30 @@ private fun DrawScope.drawTarget(
         drawCircle(targetInk, markRadius, point)
         drawCircle(targetPaper, markRadius - side * .002f, point)
         drawCircle(markColor, markRadius - side * .006f, point)
+    }
+    if (groupCenter != null && marks.isNotEmpty()) {
+        val point = groupCenter * side
+        val boundary = AirRifleTarget.groupBoundary(marks.map { it.x to it.y })
+        if (boundary.size >= 3) {
+            val path = Path()
+            boundary.forEachIndexed { index, (x, y) ->
+                val boundaryPoint = Offset(x.toFloat(), y.toFloat()) * side
+                if (index == 0) path.moveTo(boundaryPoint.x, boundaryPoint.y)
+                else path.lineTo(boundaryPoint.x, boundaryPoint.y)
+            }
+            path.close()
+            drawPath(path, markColor.copy(alpha = .22f))
+            drawPath(path, markColor.copy(alpha = .8f), style = Stroke(side * .004f))
+        }
+        val cross = side * .018f
+        drawLine(targetPaper, Offset(point.x - cross, point.y), Offset(point.x + cross, point.y),
+            side * .012f)
+        drawLine(targetPaper, Offset(point.x, point.y - cross), Offset(point.x, point.y + cross),
+            side * .012f)
+        drawLine(markColor, Offset(point.x - cross, point.y), Offset(point.x + cross, point.y),
+            side * .004f)
+        drawLine(markColor, Offset(point.x, point.y - cross), Offset(point.x, point.y + cross),
+            side * .004f)
     }
     if (preview != null) {
         val point = preview * side

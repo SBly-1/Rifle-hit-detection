@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -34,6 +35,7 @@ internal fun SeriesTarget(
 ) {
     val marks by remember(dao, seriesId) { dao.observeMarks(seriesId, MarkPage.Target) }.collectAsState(initial = null)
     val scores by remember(dao, seriesId) { dao.observeResults(seriesId) }.collectAsState(initial = null)
+    val seriesRow by remember(dao, seriesId) { dao.observeSeriesRow(seriesId) }.collectAsState(initial = null)
     val scoresWithoutDirection = remember(scores, marks) {
         if (marks == null) emptyList() else {
             val placed = marks.orEmpty().mapNotNullTo(hashSetOf()) { it.resultId }
@@ -54,6 +56,7 @@ internal fun SeriesTarget(
     LaunchedEffect(dao, seriesId, retry) {
         try {
             drafts.finishPendingScoreWrites(dao, card.id, seriesId)
+            dao.refreshTargetCenter(seriesId)
             ready = true
             failed = false
         } catch (cancelled: CancellationException) {
@@ -82,7 +85,10 @@ internal fun SeriesTarget(
                 val limit = card.shotsPerSeries
                 AirRifleTargetBoard(marks.orEmpty(), ready && marks != null && scores != null && (limit == null || results.size < limit),
                     onPlace = { point -> edit { history.record(dao, seriesId, point.x.toDouble(), point.y.toDouble()) } },
-                    modifier = Modifier.fillMaxSize(), sideInset = arrowWidth, scoresWithoutDirection = scoresWithoutDirection)
+                    modifier = Modifier.fillMaxSize(), sideInset = arrowWidth, scoresWithoutDirection = scoresWithoutDirection,
+                    groupCenter = seriesRow?.let { row ->
+                        row.centerX?.let { x -> row.centerY?.let { y -> Offset(x.toFloat(), y.toFloat()) } }
+                    })
 
                 val list = rememberLazyListState()
                 LaunchedEffect(results.lastOrNull()?.id) {

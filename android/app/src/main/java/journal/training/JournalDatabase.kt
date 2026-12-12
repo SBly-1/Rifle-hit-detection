@@ -18,8 +18,8 @@ import java.util.UUID
 
 @Database(
     entities = [TrainingRow::class, SeriesRow::class, ResultRow::class, AttachmentRow::class, MarkRow::class, ScoreUndo::class, MarkUndo::class, ImportDraftBatch::class],
-    version = 5,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3, spec = AssignMarkPages::class), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
+    version = 6,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3, spec = AssignMarkPages::class), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
 )
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun journalDao(): JournalDao
@@ -39,6 +39,7 @@ class AssignMarkPages : AutoMigrationSpec {
         // Existing marks used the series photo when one existed and the blank sheet otherwise.
         db.execSQL("UPDATE marks SET page = 'Sheet' WHERE NOT EXISTS (SELECT 1 FROM attachments WHERE attachments.seriesId = marks.seriesId)")
     }
+
 }
 
 @Dao
@@ -95,6 +96,13 @@ abstract class JournalDao : ImportQueries() {
 
     @Query("SELECT * FROM series WHERE trainingId = :trainingId ORDER BY position")
     abstract fun observeSeries(trainingId: String): Flow<List<SeriesRow>>
+
+    @Query("SELECT * FROM series WHERE id = :seriesId")
+    abstract fun observeSeriesRow(seriesId: String): Flow<SeriesRow?>
+
+    open suspend fun refreshTargetCenter(seriesId: String) {
+        recalculateTargetCenter(seriesId)
+    }
 
     @Transaction
     @Query("SELECT * FROM series WHERE trainingId = :trainingId ORDER BY position")
@@ -282,6 +290,7 @@ abstract class JournalDao : ImportQueries() {
             val result = lastVoiceResult(seed.id) ?: return
             linkedMarks(result.seriesId, result.id).forEach { removeMark(it) }
             removeResults(result.seriesId, listOf(result.id))
+            recalculateTargetCenter(result.seriesId)
             return
         }
         phrase.previousHour?.let { hour ->
@@ -291,6 +300,7 @@ abstract class JournalDao : ImportQueries() {
                 val markId = linkedMarks(result.seriesId, result.id).firstOrNull()
                 if (markId != null) setCoordinates(markId, point.first, point.second)
                 else insertVoiceMark(result, point)
+                if (markId != null) recalculateTargetCenter(result.seriesId)
             }
             if (phrase.shots.isEmpty() && phrase.series == null && phrase.perSeries == null && phrase.title == null) return
         }
@@ -316,6 +326,7 @@ abstract class JournalDao : ImportQueries() {
         insertMark(MarkRow(seriesId = result.seriesId, page = MarkPage.Target,
             position = nextMarkPosition(result.seriesId, MarkPage.Target), x = point.first, y = point.second,
             resultId = result.id))
+        recalculateTargetCenter(result.seriesId)
     }
 
     @Query("""
@@ -333,6 +344,7 @@ abstract class JournalDao : ImportQueries() {
         insertResult(result)
         insertMark(MarkRow(seriesId = seriesId, page = MarkPage.Target,
             position = nextMarkPosition(seriesId, MarkPage.Target), x = x, y = y, resultId = result.id))
+        recalculateTargetCenter(seriesId)
         return true
     }
 
@@ -346,6 +358,7 @@ abstract class JournalDao : ImportQueries() {
         val removedResult = last.resultId?.takeIf { linkedMarks(seriesId, it).isEmpty() }?.let { id ->
             resultById(id)?.also { removeResults(seriesId, listOf(id)) }
         }
+        recalculateTargetCenter(seriesId)
         return RemovedTargetPoint(last, removedResult, lastTargetPoint(seriesId)?.id)
     }
 
@@ -361,6 +374,7 @@ abstract class JournalDao : ImportQueries() {
             return false
         }
         insertMark(point)
+        recalculateTargetCenter(point.seriesId)
         return true
     }
 

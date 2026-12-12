@@ -33,6 +33,8 @@ data class SeriesRow(
     val trainingId: String,
     val position: Int,
     val name: String? = null,
+    val centerX: Double? = null,
+    val centerY: Double? = null,
 )
 
 @Entity(

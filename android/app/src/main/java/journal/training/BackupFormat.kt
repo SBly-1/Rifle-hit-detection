@@ -39,7 +39,7 @@ internal fun BackupSnapshot.dataJson(): JSONObject = fields(
     "trainings" to trainings.array { fields("id" to it.id, "date" to it.date, "title" to it.title,
         "time" to it.time, "note" to it.note, "completed" to it.completed).putTrainingSetup(it) },
     "series" to series.array { fields("id" to it.id, "trainingId" to it.trainingId,
-        "position" to it.position, "name" to it.name) },
+        "position" to it.position, "name" to it.name, "centerX" to it.centerX, "centerY" to it.centerY) },
     "results" to results.array { fields("id" to it.id, "seriesId" to it.seriesId,
         "position" to it.position, "value" to it.value) },
     "attachments" to attachments.array { fields("id" to it.id, "seriesId" to it.seriesId) },

@@ -7,6 +7,8 @@ import java.time.LocalTime
 
 internal fun JSONObject.string(key: String) = get(key) as String
 internal fun JSONObject.optional(key: String) = if (isNull(key)) null else string(key)
+internal fun JSONObject.optionalDouble(key: String): Double? =
+    if (isNull(key)) null else (get(key) as Number).toDouble()
 internal fun JSONObject.putTrainingSetup(row: TrainingRow): JSONObject =
     put("weaponName", row.weaponName).put("pelletName", row.pelletName).put("targetType", row.targetType)
         .put("plannedSeries", row.plannedSeries).put("shotsPerSeries", row.shotsPerSeries)
@@ -56,7 +58,7 @@ internal data class ArchiveData(
             require(drafts.keys.all { it.split('/').size >= 2 && it.split('/')[1].isNotBlank() })
             return ArchiveData(
                 root.recordList("trainings").map { TrainingRow(simpleId(it.string("id")), it.string("date"), it.string("title"), it.optional("time"), it.optional("note"), it.get("completed") as Boolean).withSetupFrom(it) },
-                root.recordList("series").map { SeriesRow(simpleId(it.string("id")), it.string("trainingId"), it.integer("position"), it.optional("name")) },
+                root.recordList("series").map { SeriesRow(simpleId(it.string("id")), it.string("trainingId"), it.integer("position"), it.optional("name"), it.optionalDouble("centerX"), it.optionalDouble("centerY")) },
                 root.recordList("results").map { ResultRow(identifier(it.string("id")), it.string("seriesId"), it.integer("position"), score(it.string("value"))) },
                 root.recordList("attachments").map { AttachmentRow(simpleId(it.string("id")), it.string("seriesId"), "") },
                 root.recordList("marks").map { MarkRow(identifier(it.string("id")), it.string("seriesId"), it.integer("position"), it.coordinate("x"), it.coordinate("y"), it.optional("value")?.let(::score), it.optional("resultId"), MarkPage.valueOf(it.string("page"))) },
