@@ -37,7 +37,7 @@ private inline fun <T> Iterable<T>.array(item: (T) -> JSONObject): JSONArray = J
 
 internal fun BackupSnapshot.dataJson(): JSONObject = fields(
     "trainings" to trainings.array { fields("id" to it.id, "date" to it.date, "title" to it.title,
-        "time" to it.time, "note" to it.note, "completed" to it.completed) },
+        "time" to it.time, "note" to it.note, "completed" to it.completed).putTrainingSetup(it) },
     "series" to series.array { fields("id" to it.id, "trainingId" to it.trainingId,
         "position" to it.position, "name" to it.name) },
     "results" to results.array { fields("id" to it.id, "seriesId" to it.seriesId,

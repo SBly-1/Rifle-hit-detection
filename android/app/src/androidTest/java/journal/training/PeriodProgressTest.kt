@@ -56,6 +56,9 @@ class PeriodProgressTest {
 
             val another = dao.addSeries("A", "Archived series")
             dao.appendResults(another, listOf("1.5", "3"))
+            val chart = dao.observeDailyResults(week.first.toString(), week.endExclusive.toString())
+            assertEquals(listOf(DailyResults(monday, 3.9, 5), DailyResults("2025-01-03", 6.0, 1),
+                DailyResults("2025-01-05", 2.5, 1)), chart.first())
             val allSeries = summarizeSeries(dao.observeSeriesScoreRows().first())
             assertEquals(0, allSeries.single { it.series.trainingId == "B" }.count)
             val comparable = seriesInPeriod(allSeries, week, exercise).filter { it.count == 2 }

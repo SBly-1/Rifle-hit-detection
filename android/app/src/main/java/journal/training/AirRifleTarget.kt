@@ -31,6 +31,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.floor
 import kotlin.math.hypot
@@ -44,6 +45,12 @@ internal object AirRifleTarget {
     private fun diameter(ring: Int) = 0.5 + (10 - ring) * 5.0
     fun radius(ring: Int): Float = (diameter(ring) / (2 * viewWidthMm)).toFloat()
 
+    fun scoreMarkerRadius(score: Int): Double = when (score) {
+        0 -> 0.49
+        10 -> 0.02
+        else -> (radius(score) + radius(score + 1)) / 2.0 + pelletRadiusFraction
+    }
+
     fun score(x: Double, y: Double): Int {
         val distance = hypot(x - 0.5, y - 0.5) * viewWidthMm
         return (10 downTo 1).firstOrNull { distance <= diameter(it) / 2 + pelletRadiusMm + 1e-9 } ?: 0
@@ -55,14 +62,24 @@ private val targetInk = Color(0xFF302C28)
 private val markColor = Color(0xFFCC532F)
 
 // Size the centered square so that its margins also fit the preview at every edge.
-private class TargetViewport(width: Int, height: Int, clearance: Float) {
-    private val zoomedRadiusFraction = AirRifleTarget.pelletRadiusFraction * touchZoom
+internal class TargetViewport(width: Int, height: Int, clearance: Float, sideInset: Float) {
+    companion object {
+        val maxClearance = 18.dp
+        private val zoomedRadiusFraction = AirRifleTarget.pelletRadiusFraction * touchZoom
+        private val previewHeightFactor = 1f + 4f * zoomedRadiusFraction
+        private val verticalAllowance = (maxClearance + 1.dp) * 2
+
+        fun maxSheetHeight(height: Dp) = (height - verticalAllowance) / previewHeightFactor
+        fun heightForSheet(side: Dp) = side * previewHeightFactor + verticalAllowance
+    }
+
     private val rightShift = clearance * .3f
     // At the right edge the margin must fit the shift and one radius. At the top
     // it must fit the finger clearance and the entire diameter. Allow a pixel for rounding.
     private val side = floor(minOf(
+        width - 2f * sideInset,
         (width - 2f * (rightShift + 1f)) / (1f + 2f * zoomedRadiusFraction),
-        (height - 2f * (clearance + 1f)) / (1f + 4f * zoomedRadiusFraction),
+        (height - 2f * (clearance + 1f)) / previewHeightFactor,
     )).coerceAtLeast(0f)
     private val previewRadius = side * zoomedRadiusFraction
     private val offset = Offset(rightShift, -(previewRadius + minOf(clearance, previewRadius * .6f)))
@@ -76,6 +93,7 @@ private class TargetViewport(width: Int, height: Int, clearance: Float) {
 @Composable
 internal fun AirRifleTargetBoard(
     marks: List<MarkRow>, enabled: Boolean, onPlace: (Offset) -> Unit, modifier: Modifier = Modifier,
+    sideInset: Dp = 0.dp, scoresWithoutDirection: List<Int> = emptyList(),
 ) {
     val place by rememberUpdatedState(onPlace)
     val description = stringResource(R.string.target_board)
@@ -86,8 +104,9 @@ internal fun AirRifleTargetBoard(
     BoxWithConstraints(modifier) {
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val clearance = minOf(with(density) { 18.dp.toPx() }, minOf(width, height) * .05f)
-        val viewport = remember(width, height, clearance) { TargetViewport(width, height, clearance) }
+        val clearance = minOf(with(density) { TargetViewport.maxClearance.toPx() }, minOf(width, height) * .05f)
+        val inset = with(density) { sideInset.toPx() }
+        val viewport = remember(width, height, clearance, inset) { TargetViewport(width, height, clearance, inset) }
         val side = viewport.sheet.width
         if (side <= 0f) return@BoxWithConstraints
         var touch by remember(viewport) { mutableStateOf<Offset?>(null) }
@@ -122,7 +141,7 @@ internal fun AirRifleTargetBoard(
                 }
             }.clip(shape).border(1.dp, MaterialTheme.colorScheme.outline, shape)) {
             drawRect(targetPaper)
-            drawTarget(side, marks, null, targetPaper, labels)
+            drawTarget(side, marks, scoresWithoutDirection, null, targetPaper, labels)
         }
         // This layer draws outside the touchable square and never intercepts the drag.
         Canvas(Modifier.matchParentSize().clip(shape)) {
@@ -132,13 +151,14 @@ internal fun AirRifleTargetBoard(
             withTransform({
                 translate(origin.x, origin.y)
                 scale(touchZoom, touchZoom, pivot = Offset.Zero)
-            }) { drawTarget(side, marks, point, targetPaper, labels) }
+            }) { drawTarget(side, marks, scoresWithoutDirection, point, targetPaper, labels) }
         }
     }
 }
 
 private fun DrawScope.drawTarget(
-    side: Float, marks: List<MarkRow>, preview: Offset?, targetPaper: Color, labels: List<TextLayoutResult>,
+    side: Float, marks: List<MarkRow>, scoresWithoutDirection: List<Int>, preview: Offset?,
+    targetPaper: Color, labels: List<TextLayoutResult>,
 ) {
     val middle = Offset(side / 2, side / 2)
     drawCircle(targetInk, side * AirRifleTarget.radius(4), middle)
@@ -156,6 +176,12 @@ private fun DrawScope.drawTarget(
         for (axis in labelDirections) drawText(label, color = ink, topLeft = middle + axis * distance - half)
     }
     val markRadius = side * AirRifleTarget.pelletRadiusFraction
+    for (score in scoresWithoutDirection) {
+        val distance = if (score == 10) 0f else AirRifleTarget.scoreMarkerRadius(score).toFloat() * side
+        val point = middle - Offset(0f, distance)
+        drawCircle(targetPaper, markRadius, point, style = Stroke(side * .008f))
+        drawCircle(markColor, markRadius, point, style = Stroke(side * .004f))
+    }
     for (mark in marks) {
         val point = Offset(mark.x.toFloat(), mark.y.toFloat()) * side
         drawCircle(targetInk, markRadius, point)

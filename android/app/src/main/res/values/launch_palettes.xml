@@ -1,0 +1,65 @@
+<resources>
+    <style name="LaunchCoffeeLight" parent="JournalLaunchTheme">
+        <item name="launchBackground">#F7EFE5</item>
+        <item name="launchInk">#2C1D16</item>
+    </style>
+    <style name="LaunchCoffeeDark" parent="JournalLaunchTheme">
+        <item name="launchBackground">#211914</item>
+        <item name="launchInk">#FFF1E2</item>
+    </style>
+    <style name="LaunchCoffeeSystem" parent="LaunchCoffeeLight" />
+    <style name="LaunchRedLight" parent="JournalLaunchTheme">
+        <item name="launchBackground">#F7E6E5</item>
+        <item name="launchInk">#2C1716</item>
+    </style>
+    <style name="LaunchRedDark" parent="JournalLaunchTheme">
+        <item name="launchBackground">#211414</item>
+        <item name="launchInk">#FFE3E2</item>
+    </style>
+    <style name="LaunchRedSystem" parent="LaunchRedLight" />
+    <style name="LaunchOrangeLight" parent="JournalLaunchTheme">
+        <item name="launchBackground">#FFEBD3</item>
+        <item name="launchInk">#301600</item>
+    </style>
+    <style name="LaunchOrangeDark" parent="JournalLaunchTheme">
+        <item name="launchBackground">#171B20</item>
+        <item name="launchInk">#FFF3E6</item>
+    </style>
+    <style name="LaunchOrangeSystem" parent="LaunchOrangeLight" />
+    <style name="LaunchGreenLight" parent="JournalLaunchTheme">
+        <item name="launchBackground">#E5F7ED</item>
+        <item name="launchInk">#162C20</item>
+    </style>
+    <style name="LaunchGreenDark" parent="JournalLaunchTheme">
+        <item name="launchBackground">#14211A</item>
+        <item name="launchInk">#E2FFF0</item>
+    </style>
+    <style name="LaunchGreenSystem" parent="LaunchGreenLight" />
+    <style name="LaunchBlueLight" parent="JournalLaunchTheme">
+        <item name="launchBackground">#E5EDF7</item>
+        <item name="launchInk">#16202C</item>
+    </style>
+    <style name="LaunchBlueDark" parent="JournalLaunchTheme">
+        <item name="launchBackground">#141A21</item>
+        <item name="launchInk">#E2F0FF</item>
+    </style>
+    <style name="LaunchBlueSystem" parent="LaunchBlueLight" />
+    <style name="LaunchPlumLight" parent="JournalLaunchTheme">
+        <item name="launchBackground">#F7E5F5</item>
+        <item name="launchInk">#2C1629</item>
+    </style>
+    <style name="LaunchPlumDark" parent="JournalLaunchTheme">
+        <item name="launchBackground">#21141F</item>
+        <item name="launchInk">#FFE2FC</item>
+    </style>
+    <style name="LaunchPlumSystem" parent="LaunchPlumLight" />
+    <style name="LaunchGraphiteLight" parent="JournalLaunchTheme">
+        <item name="launchBackground">#EDEEEF</item>
+        <item name="launchInk">#1F2123</item>
+    </style>
+    <style name="LaunchGraphiteDark" parent="JournalLaunchTheme">
+        <item name="launchBackground">#191A1C</item>
+        <item name="launchInk">#EFF0F2</item>
+    </style>
+    <style name="LaunchGraphiteSystem" parent="LaunchGraphiteLight" />
+</resources>

@@ -40,27 +40,18 @@ class TrainingSummaryUiTest {
                 val entry = awaitLabel(title)
                 val clickable = generateSequence(entry) { it.parent }.first { it.isClickable }
                 check(clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-                awaitLabel(context.getString(R.string.training_summary))
-                expectTotals(2, 1, 2, "8", "4")
-
+                awaitLabel(context.getString(R.string.pad_cell_value, 1, "8"))
                 dao.replaceResult(first, eight.id, "6.5")
-                expectTotals(2, 1, 2, "6.5", "3.25")
+                val value = if (context.resources.configuration.locales[0].language == "en") "6.5" else "6,5"
+                awaitLabel(context.getString(R.string.pad_cell_value, 1, value))
                 dao.deleteSeries(first)
-                expectTotals(1, 0, 1, "0", "0")
+                awaitLabel(context.getString(R.string.pad_cell_value, 1, "0"))
                 dao.deleteSeries(second)
-                awaitLabel(context.getString(R.string.summary_counts, 0, 0, 0))
-                awaitLabel(context.getString(R.string.summary_no_scores))
+                awaitLabel(context.getString(R.string.add_series))
             }
         } finally {
             db.close()
         }
-    }
-
-    private fun expectTotals(series: Int, photos: Int, scores: Int, sum: String, average: String) {
-        awaitLabel(context.getString(R.string.summary_counts, series, photos, scores))
-        val language = context.resources.configuration.locales[0].language
-        val separator = if (language == "en") '.' else ','
-        awaitLabel(context.getString(R.string.summary_values, sum.replace('.', separator), average.replace('.', separator)))
     }
 
     private fun awaitLabel(label: String): AccessibilityNodeInfo {
@@ -68,7 +59,7 @@ class TrainingSummaryUiTest {
         var nextScroll = SystemClock.uptimeMillis() + 600
         while (SystemClock.uptimeMillis() < deadline) {
             val tree = instrumentation.uiAutomation.rootInActiveWindow?.let(::descendants)?.toList().orEmpty()
-            tree.firstOrNull { it.text?.lines()?.contains(label) == true }?.let { return it }
+            tree.firstOrNull { it.text?.lines()?.contains(label) == true || it.contentDescription?.lines()?.contains(label) == true }?.let { return it }
             if (SystemClock.uptimeMillis() >= nextScroll) {
                 tree.firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 nextScroll = SystemClock.uptimeMillis() + 650

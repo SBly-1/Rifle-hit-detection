@@ -3,10 +3,13 @@ package journal.training
 import android.icu.util.Calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -14,33 +17,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.DatePickerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -50,6 +52,30 @@ import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.time.format.TextStyle
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TrainingDateDialog(date: LocalDate, onDismiss: () -> Unit, onConfirm: (LocalDate) -> Unit) {
+    val calendar = rememberDatePickerState(initialSelectedDateMillis = date.toPickerMillis(),
+        yearRange = date.year..date.year)
+    val shape = MaterialTheme.shapes.extraLarge
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(modifier = Modifier.padding(12.dp).widthIn(max = 400.dp).fillMaxWidth().journalGlass(shape),
+            shape = shape, color = Color.Transparent) {
+            Column(Modifier.padding(12.dp)) {
+                Column(Modifier.weight(1f, fill = false)) { CompactHistoryCalendar(calendar) }
+                FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+                    Button(onClick = { calendar.selectedDateMillis?.let { onConfirm(it.pickerDay()) } }) {
+                        Text(stringResource(R.string.history_choose_day))
+                    }
+                }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,7 +90,6 @@ internal fun CompactHistoryCalendar(state: DatePickerState) {
     val number = remember(locale) { NumberFormat.getIntegerInstance(locale).apply { isGroupingUsed = false } }
     val leading = (month.atDay(1).dayOfWeek.value - firstWeekday.value + 7) % 7
     val rows = (leading + month.lengthOfMonth() + 6) / 7
-    var editYear by rememberSaveable { mutableStateOf(false) }
     fun showMonth(value: YearMonth) { state.displayedMonthMillis = value.atDay(1).toPickerMillis() }
 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 4.dp)) {
@@ -72,12 +97,8 @@ internal fun CompactHistoryCalendar(state: DatePickerState) {
             CalendarMonthButton(forward = false, enabled = month.minusMonths(1).year in state.yearRange) {
                 showMonth(month.minusMonths(1))
             }
-            TextButton(onClick = { editYear = true }, modifier = Modifier.weight(1f)) {
-                val monthTitle = month.format(monthLabel)
-                val changeYear = stringResource(R.string.compact_calendar_change_year, monthTitle)
-                Text(monthTitle, modifier = Modifier.clearAndSetSemantics { contentDescription = changeYear },
-                    style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            }
+            Text(month.format(monthLabel), modifier = Modifier.weight(1f).semantics { heading() },
+                style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
             CalendarMonthButton(forward = true, enabled = month.plusMonths(1).year in state.yearRange) {
                 showMonth(month.plusMonths(1))
             }
@@ -127,22 +148,6 @@ internal fun CompactHistoryCalendar(state: DatePickerState) {
                 }
             }
         }
-    }
-    if (editYear) {
-        var entry by rememberSaveable { mutableStateOf("") }
-        val year = entry.toIntOrNull()?.takeIf { it in state.yearRange && state.selectableDates.isSelectableYear(it) }
-        AlertDialog(onDismissRequest = { editYear = false }, title = { Text(stringResource(R.string.compact_calendar_year)) },
-            text = {
-                OutlinedTextField(value = entry, onValueChange = { entry = it }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    label = { Text(stringResource(R.string.compact_calendar_year)) },
-                    placeholder = { Text(month.year.toString()) },
-                    supportingText = { Text(stringResource(R.string.compact_calendar_year_range, state.yearRange.first, state.yearRange.last)) })
-            },
-            confirmButton = { TextButton(enabled = year != null, onClick = {
-                year?.let { showMonth(month.withYear(it)) }; editYear = false
-            }) { Text(stringResource(android.R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { editYear = false }) { Text(stringResource(android.R.string.cancel)) } })
     }
 }
 

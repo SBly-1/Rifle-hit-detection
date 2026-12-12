@@ -36,7 +36,8 @@ class JournalDataRoundTripTest {
         }
         try {
             val dao = source.journalDao()
-            val card = TrainingRow("main", "2024-12-31", "Баланс", "10:00", completed = true)
+            val card = TrainingRow("main", "2024-12-31", "Баланс", "10:00", completed = true,
+                weaponName = "A", pelletName = "B", targetType = "Paper", plannedSeries = 4, shotsPerSeries = 7)
             val later = TrainingRow("later", "2025-01-01", "Растяжка")
             val earlier = card.copy(id = "early", time = "08:00")
             listOf(earlier, later, card).forEach { dao.insertTraining(it) }

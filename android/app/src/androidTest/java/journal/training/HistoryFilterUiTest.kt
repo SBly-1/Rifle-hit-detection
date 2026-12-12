@@ -22,6 +22,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.UUID
 import kotlinx.coroutines.flow.first
@@ -43,7 +44,9 @@ class HistoryFilterUiTest {
         val chosen = today.withDayOfMonth(if (today.dayOfMonth == 10) 11 else 10)
         val oldTitle = "$token A"
         val newTitle = "$token B"
-        val source = TrainingRow(UUID.randomUUID().toString(), today.toString(), oldTitle)
+        val source = TrainingRow(UUID.randomUUID().toString(), today.toString(), oldTitle, time = "23:59",
+            weaponName = "$token weapon", pelletName = "$token pellets", targetType = "air_pistol_10m",
+            plannedSeries = 3, shotsPerSeries = 5)
         runBlocking { dao.insertTraining(source) }
         try {
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -53,21 +56,63 @@ class HistoryFilterUiTest {
                 selectDay(chosen)
                 click(context.getString(R.string.history_choose_day))
                 waitFor("пустой день") { byLabel(context.getString(R.string.history_no_matches)) != null }
+                val clockFormat = DateTimeFormatter.ofPattern("HH:mm")
+                val beforeOpening = LocalTime.now().format(clockFormat)
                 click(context.getString(R.string.add_training))
-                val prefilled = context.getString(R.string.training_date, chosen.format(dateFormat))
+                val prefilled = chosen.format(dateFormat)
                 waitFor(prefilled) { byLabel(prefilled) != null }
+                val time = listOf(beforeOpening, LocalTime.now().format(clockFormat)).first { byLabel(it) != null }
+                val dateBounds = Rect().also(byLabel(prefilled)!!::getBoundsInScreen)
+                val timeBounds = Rect().also(byLabel(time)!!::getBoundsInScreen)
+                assertEquals(dateBounds.centerY(), timeBounds.centerY())
+                assertTrue(dateBounds.right <= timeBounds.left)
+                click(prefilled)
+                val alternative = chosen.plusDays(1)
+                selectDay(alternative)
+                click(context.getString(android.R.string.cancel))
+                click(prefilled)
+                selectDay(alternative)
+                click(context.getString(R.string.history_choose_day))
+                click(alternative.format(dateFormat))
+                selectDay(chosen)
+                click(context.getString(R.string.history_choose_day))
+                val originalTime = LocalTime.parse(time)
+                val picked = LocalTime.of((originalTime.hour + 1) % 24, (originalTime.minute + 1) % 60)
+                fun selectWheelValue(labelId: Int, value: Int) {
+                    val label = context.getString(labelId) + " " + value.toString().padStart(2, '0')
+                    click(label)
+                    waitFor(label) { dayIsChecked(byLabel(label)) }
+                }
+                click(time)
+                selectWheelValue(R.string.training_clock_hours, picked.hour)
+                click(context.getString(android.R.string.cancel))
+                click(time)
+                selectWheelValue(R.string.training_clock_hours, picked.hour)
+                selectWheelValue(R.string.training_clock_minutes, picked.minute)
+                click(context.getString(R.string.training_clock_done))
+                val selectedTime = picked.format(clockFormat)
+                waitFor(selectedTime) { byLabel(selectedTime) != null }
                 scenario.recreate()
                 waitFor(prefilled) { byLabel(prefilled) != null }
+                waitFor(selectedTime) { byLabel(selectedTime) != null }
                 setText(newTitle)
-                click(context.getString(R.string.save_training))
+                click(context.getString(R.string.go_to_series))
+                waitFor("открыта серия") { byLabel(context.getString(R.string.target_board)) != null }
+                instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 val dayButton = context.getString(R.string.history_filter_day, chosen.format(dateFormat))
                 fun filteredListVisible() = byLabel(dayButton) != null && byLabel(newTitle) != null &&
                     editable()?.text?.toString() == token
                 waitFor("карточка в отфильтрованном журнале") { filteredListVisible() }
                 assertNull(byLabel(oldTitle))
-                assertEquals(chosen.toString(), runBlocking {
-                    dao.observeTrainings().first().single { it.title == newTitle }.date
-                })
+                val saved = runBlocking { dao.observeTrainings().first().single { it.title == newTitle } }
+                assertEquals(chosen.toString(), saved.date)
+                assertEquals(selectedTime, saved.time)
+                assertEquals(source.weaponName, saved.weaponName)
+                assertEquals(source.pelletName, saved.pelletName)
+                assertEquals(source.targetType, saved.targetType)
+                assertNull(saved.plannedSeries)
+                assertNull(saved.shotsPerSeries)
+                assertNotNull(byLabel(context.getString(R.string.history_series_count, 1)))
                 scenario.recreate()
                 waitFor("восстановленный журнал с фильтрами") { filteredListVisible() }
                 val clearSearch = context.getString(R.string.history_clear_search)
@@ -148,13 +193,30 @@ class HistoryFilterUiTest {
             val nextSaturday = saturday.plusWeeks(1).format(labels)
             click(nextSaturday)
             waitFor(nextSaturday) { dayIsChecked(byLabel(nextSaturday)) }
-            click(context.getString(R.string.compact_calendar_change_year, "September 2024"))
-            setText("2000")
-            click(context.getString(android.R.string.ok))
-            val historicDay = LocalDate.of(2000, 9, 30).format(labels)
-            click(historicDay)
-            waitFor(historicDay) { dayIsChecked(byLabel(historicDay)) }
-            scenario.onActivity { assertEquals(LocalDate.of(2000, 9, 30).toPickerMillis(), calendar.selectedDateMillis) }
+            val title = byLabel("September 2024")
+            assertNotNull(title)
+            assertFalse(generateSequence(title) { it.parent }.any { it.isClickable })
+            click(context.getString(R.string.compact_calendar_previous))
+            waitFor("August 2024") { byLabel("August 2024") != null }
+        }
+    }
+
+    @Test fun trainingCalendarKeepsNavigationWithinTheDateYear() {
+        val date = LocalDate.of(2024, 1, 15)
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            fun show(initial: LocalDate) = scenario.onActivity { activity ->
+                activity.setContent { MaterialTheme { androidx.compose.runtime.key(initial) { TrainingDateDialog(initial, {}, {}) } } }
+            }
+            fun assertDisabled(label: Int) {
+                val text = context.getString(label)
+                waitFor(text) {
+                    generateSequence(byLabel(text)) { it.parent }.any { !it.isEnabled }
+                }
+            }
+            show(date)
+            assertDisabled(R.string.compact_calendar_previous)
+            show(date.withMonth(12))
+            assertDisabled(R.string.compact_calendar_next)
         }
     }
 

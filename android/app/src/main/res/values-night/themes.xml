@@ -9,4 +9,28 @@
         <item name="android:colorAccent">#F2C097</item>
         <item name="android:colorBackground">#30251E</item>
     </style>
+    <style name="JournalRedPicker" parent="JournalPickerDialog">
+        <item name="android:colorAccent">#FFA09C</item>
+        <item name="android:colorBackground">#301F1E</item>
+    </style>
+    <style name="JournalOrangePicker" parent="JournalPickerDialog">
+        <item name="android:colorAccent">#FF851B</item>
+        <item name="android:colorBackground">#20252B</item>
+    </style>
+    <style name="JournalGreenPicker" parent="JournalPickerDialog">
+        <item name="android:colorAccent">#97F2C1</item>
+        <item name="android:colorBackground">#1E3026</item>
+    </style>
+    <style name="JournalBluePicker" parent="JournalPickerDialog">
+        <item name="android:colorAccent">#97C1F2</item>
+        <item name="android:colorBackground">#1E2630</item>
+    </style>
+    <style name="JournalPlumPicker" parent="JournalPickerDialog">
+        <item name="android:colorAccent">#F297E7</item>
+        <item name="android:colorBackground">#301E2E</item>
+    </style>
+    <style name="JournalGraphitePicker" parent="JournalPickerDialog">
+        <item name="android:colorAccent">#C0C4C9</item>
+        <item name="android:colorBackground">#24272A</item>
+    </style>
 </resources>

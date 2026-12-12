@@ -1,5 +1,9 @@
 <resources>
     <string name="series_heading">Серии</string>
+    <string name="edit_training_details">Изменить сведения о тренировке</string>
+    <string name="return_to_journal">Вернуться в журнал</string>
+    <string name="previous_series">Предыдущая серия</string>
+    <string name="next_series">Следующая серия</string>
     <string name="series_number">Серия %1$d</string>
     <string name="series_count">Записей: %1$d</string>
     <string name="series_rename">Переименовать</string>

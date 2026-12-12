@@ -16,6 +16,11 @@ data class TrainingRow(
     val note: String? = null,
     // Retained for compatibility with existing Room databases and exported archives.
     val completed: Boolean = true,
+    val weaponName: String? = null,
+    val pelletName: String? = null,
+    val targetType: String? = null,
+    val plannedSeries: Int? = null,
+    val shotsPerSeries: Int? = null,
 )
 
 @Entity(

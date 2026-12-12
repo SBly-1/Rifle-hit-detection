@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Insert
-import androidx.room.OnConflictStrategy
+import androidx.room.Upsert
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
@@ -18,8 +18,8 @@ import java.util.UUID
 
 @Database(
     entities = [TrainingRow::class, SeriesRow::class, ResultRow::class, AttachmentRow::class, MarkRow::class, ScoreUndo::class, MarkUndo::class, ImportDraftBatch::class],
-    version = 4,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3, spec = AssignMarkPages::class), AutoMigration(from = 3, to = 4)],
+    version = 5,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3, spec = AssignMarkPages::class), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)],
 )
 abstract class JournalDatabase : RoomDatabase() {
     abstract fun journalDao(): JournalDao
@@ -53,6 +53,16 @@ abstract class JournalDao : ImportQueries() {
     abstract fun observeHistory(): Flow<List<HistoryEntry>>
 
     @Query("""
+        SELECT t.date, AVG(r.value) AS average, COUNT(*) AS shots
+        FROM trainings t
+        JOIN series s ON s.trainingId = t.id
+        JOIN results r ON r.seriesId = s.id
+        WHERE t.date >= :firstDay AND t.date < :endExclusive
+        GROUP BY t.date ORDER BY t.date
+    """)
+    abstract fun observeDailyResults(firstDay: String, endExclusive: String): Flow<List<DailyResults>>
+
+    @Query("""
         SELECT r.id AS resultId, t.id AS trainingId, t.date AS date, t.time AS time,
                s.name AS seriesName, r.value AS value
         FROM results AS r
@@ -77,8 +87,7 @@ abstract class JournalDao : ImportQueries() {
     abstract fun observeSeriesScoreRows(): Flow<List<SeriesScoreRow>>
 
     @Insert abstract suspend fun insertTraining(row: TrainingRow)
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    protected abstract suspend fun insertTrainingIfMissing(row: TrainingRow)
+    @Upsert abstract suspend fun saveTraining(row: TrainingRow)
     @Update abstract suspend fun updateTraining(row: TrainingRow)
 
     @Query("DELETE FROM trainings WHERE id = :id")
@@ -96,19 +105,30 @@ abstract class JournalDao : ImportQueries() {
 
     @Insert protected abstract suspend fun insertSeries(row: SeriesRow)
 
-    @Query("SELECT id FROM series WHERE trainingId = :trainingId ORDER BY position LIMIT 1")
-    protected abstract suspend fun firstSeriesId(trainingId: String): String?
+    @Query("SELECT position FROM series WHERE trainingId = :trainingId")
+    protected abstract suspend fun seriesPositions(trainingId: String): List<Int>
+
+    @Insert protected abstract suspend fun insertSeries(rows: List<SeriesRow>)
 
     @Transaction
-    open suspend fun startFirstSeries(training: TrainingRow): String {
-        insertTrainingIfMissing(training)
-        return firstSeriesId(training.id) ?: addSeries(training.id, null)
+    open suspend fun prepareTrainingSeries(training: TrainingRow) {
+        saveTraining(training)
+        ensureTrainingSeries(training)
     }
 
     @Transaction
-    open suspend fun addSeries(trainingId: String, name: String?): String {
+    open suspend fun ensureTrainingSeries(training: TrainingRow) {
+        val existing = seriesPositions(training.id).toHashSet()
+        val count = training.plannedSeries ?: if (existing.isEmpty()) 1 else 0
+        (0 until count).asSequence().filterNot(existing::contains).chunked(128).forEach { positions ->
+            insertSeries(positions.map { SeriesRow(UUID.randomUUID().toString(), training.id, it) })
+        }
+    }
+
+    @Transaction
+    open suspend fun addSeries(trainingId: String, name: String?, minPosition: Int = 0): String {
         val id = UUID.randomUUID().toString()
-        insertSeries(SeriesRow(id, trainingId, nextPosition(trainingId), name))
+        insertSeries(SeriesRow(id, trainingId, maxOf(minPosition, nextPosition(trainingId)), name))
         return id
     }
 
@@ -123,6 +143,14 @@ abstract class JournalDao : ImportQueries() {
 
     @Query("SELECT * FROM results WHERE seriesId = :seriesId ORDER BY position")
     abstract fun observeResults(seriesId: String): Flow<List<ResultRow>>
+
+    @Query("""
+        SELECT r.value FROM series AS selected
+        JOIN series AS earlier ON earlier.trainingId = selected.trainingId AND earlier.position < selected.position
+        JOIN results AS r ON r.seriesId = earlier.id
+        WHERE selected.id = :seriesId
+    """)
+    abstract fun observeEarlierSeriesValues(seriesId: String): Flow<List<String>>
 
     @Query("UPDATE marks SET resultId = :resultId, value = NULL WHERE id = :id")
     protected abstract suspend fun setMarkResult(id: String, resultId: String?)
@@ -222,25 +250,118 @@ abstract class JournalDao : ImportQueries() {
     @Query("SELECT * FROM results WHERE seriesId = :seriesId ORDER BY position")
     abstract suspend fun results(seriesId: String): List<ResultRow>
 
+    @Query("SELECT * FROM trainings WHERE id = :id")
+    protected abstract suspend fun voiceTraining(id: String): TrainingRow?
+
+    @Query("""
+        SELECT s.* FROM series s WHERE trainingId = :id AND
+          (:perSeries IS NULL OR (SELECT COUNT(*) FROM results WHERE seriesId = s.id) < :perSeries)
+        ORDER BY position LIMIT 1
+    """)
+    protected abstract suspend fun nextVoiceSeries(id: String, perSeries: Int?): SeriesRow?
+
+    @Query("""
+        SELECT r.* FROM results r JOIN series s ON s.id = r.seriesId WHERE s.trainingId = :id
+        ORDER BY s.position DESC, r.position DESC LIMIT 1
+    """)
+    protected abstract suspend fun lastVoiceResult(id: String): ResultRow?
+
+    @Query("""
+        SELECT * FROM results WHERE seriesId = (
+            SELECT s.id FROM series s WHERE s.trainingId = :id
+              AND EXISTS (SELECT 1 FROM results WHERE seriesId = s.id)
+            ORDER BY s.position DESC LIMIT 1
+        ) ORDER BY position
+    """)
+    abstract fun observeLastVoiceSeriesResults(id: String): Flow<List<ResultRow>>
+
     @Transaction
-    open suspend fun recordTargetPoint(seriesId: String, x: Double, y: Double) {
+    internal open suspend fun recordVoicePhrase(seed: TrainingRow, phrase: VoicePhrase) {
+        val existing = voiceTraining(seed.id)
+        if (phrase.undo) {
+            val result = lastVoiceResult(seed.id) ?: return
+            linkedMarks(result.seriesId, result.id).forEach { removeMark(it) }
+            removeResults(result.seriesId, listOf(result.id))
+            return
+        }
+        phrase.previousHour?.let { hour ->
+            val result = lastVoiceResult(seed.id)
+            val point = result?.value?.toIntOrNull()?.let { VoiceShot(it, hour).point() }
+            if (result != null && point != null) {
+                val markId = linkedMarks(result.seriesId, result.id).firstOrNull()
+                if (markId != null) setCoordinates(markId, point.first, point.second)
+                else insertVoiceMark(result, point)
+            }
+            if (phrase.shots.isEmpty() && phrase.series == null && phrase.perSeries == null && phrase.title == null) return
+        }
+        val base = existing ?: seed
+        // A plan can arrive in several utterances, even after the first score.
+        val planned = base.plannedSeries ?: phrase.series?.let { requested ->
+            if (existing == null) requested else maxOf(requested, nextPosition(base.id))
+        }
+        val training = base.copy(title = phrase.title ?: base.title, plannedSeries = planned,
+            shotsPerSeries = base.shotsPerSeries ?: phrase.perSeries)
+        if (existing != training) prepareTrainingSeries(training)
+        for (shot in phrase.shots) {
+            val seriesId = nextVoiceSeries(training.id, training.shotsPerSeries)?.id
+                ?: if (training.plannedSeries == null) addSeries(training.id, null) else break
+            val result = ResultRow(seriesId = seriesId, position = nextResultPosition(seriesId),
+                value = shot.score.toString())
+            insertResult(result)
+            shot.point()?.let { insertVoiceMark(result, it) }
+        }
+    }
+
+    private suspend fun insertVoiceMark(result: ResultRow, point: Pair<Double, Double>) {
+        insertMark(MarkRow(seriesId = result.seriesId, page = MarkPage.Target,
+            position = nextMarkPosition(result.seriesId, MarkPage.Target), x = point.first, y = point.second,
+            resultId = result.id))
+    }
+
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM series s JOIN trainings t ON s.trainingId = t.id
+            WHERE s.id = :seriesId AND (t.shotsPerSeries IS NULL OR
+                (SELECT COUNT(*) FROM results WHERE seriesId = s.id) < t.shotsPerSeries))
+    """)
+    protected abstract suspend fun canRecordTargetPoint(seriesId: String): Boolean
+
+    @Transaction
+    open suspend fun recordTargetPoint(seriesId: String, x: Double, y: Double): Boolean {
+        if (!canRecordTargetPoint(seriesId)) return false
         val result = ResultRow(seriesId = seriesId, position = nextResultPosition(seriesId),
             value = AirRifleTarget.score(x, y).toString())
         insertResult(result)
         insertMark(MarkRow(seriesId = seriesId, page = MarkPage.Target,
             position = nextMarkPosition(seriesId, MarkPage.Target), x = x, y = y, resultId = result.id))
+        return true
     }
 
     @Query("SELECT * FROM marks WHERE seriesId = :seriesId AND page = 'Target' ORDER BY position DESC LIMIT 1")
     protected abstract suspend fun lastTargetPoint(seriesId: String): MarkRow?
 
     @Transaction
-    open suspend fun removeLastTargetPoint(seriesId: String, expectedId: String) {
-        val last = lastTargetPoint(seriesId)?.takeIf { it.id == expectedId } ?: return
+    open suspend fun removeLastTargetPoint(seriesId: String, expectedId: String): RemovedTargetPoint? {
+        val last = lastTargetPoint(seriesId)?.takeIf { it.id == expectedId } ?: return null
         removeMark(last.id)
-        last.resultId?.let { id ->
-            if (linkedMarks(seriesId, id).isEmpty()) removeResults(seriesId, listOf(id))
+        val removedResult = last.resultId?.takeIf { linkedMarks(seriesId, it).isEmpty() }?.let { id ->
+            resultById(id)?.also { removeResults(seriesId, listOf(id)) }
         }
+        return RemovedTargetPoint(last, removedResult, lastTargetPoint(seriesId)?.id)
+    }
+
+    @Transaction
+    open suspend fun restoreTargetPoint(edit: RemovedTargetPoint): Boolean {
+        val point = edit.mark
+        if (lastTargetPoint(point.seriesId)?.id != edit.previousMarkId) return false
+        val result = edit.removedResult
+        if (result != null) {
+            if (!canRecordTargetPoint(point.seriesId)) return false
+            insertResult(result)
+        } else if (point.resultId != null && resultById(point.resultId)?.seriesId != point.seriesId) {
+            return false
+        }
+        insertMark(point)
+        return true
     }
 
     @Query("SELECT * FROM attachments WHERE seriesId = :seriesId")

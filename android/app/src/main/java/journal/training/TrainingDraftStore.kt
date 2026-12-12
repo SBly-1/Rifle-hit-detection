@@ -23,7 +23,7 @@ internal class TrainingDraftStore(context: Context) {
 
     fun putCard(row: TrainingRow, startFirstSeries: Boolean = false): Boolean {
         val fields = JSONObject().put("title", row.title).put("date", row.date)
-            .put("time", row.time).put("note", row.note)
+            .put("time", row.time).put("note", row.note).putTrainingSetup(row)
         if (startFirstSeries) fields.put("startFirstSeries", true)
         return buffers.edit().putString("card/${row.id}", fields.toString()).persist()
     }
@@ -31,16 +31,13 @@ internal class TrainingDraftStore(context: Context) {
     fun firstSeriesRequested(id: String): Boolean =
         buffers.getString("card/$id", null)?.let { JSONObject(it).optBoolean("startFirstSeries") } == true
 
-    fun openFirstSeries(trainingId: String, seriesId: String): Boolean =
-        buffers.edit().remove("card/$trainingId").putString("series/$trainingId/active", seriesId).persist()
-
     fun cards(): List<TrainingRow> = buffers.all.keys.filter { it.startsWith("card/") }
         .mapNotNull { card(it.removePrefix("card/")) }
 
     fun card(id: String): TrainingRow? {
         val json = buffers.getString("card/$id", null)?.let(::JSONObject) ?: return null
         return TrainingRow(id = id, date = json.getString("date"), title = json.getString("title"),
-            time = json.optString("time").ifEmpty { null }, note = json.optString("note").ifEmpty { null })
+            time = json.optString("time").ifEmpty { null }, note = json.optString("note").ifEmpty { null }).withSetupFrom(json)
     }
 
     fun clearCard(id: String) = buffers.edit().remove("card/$id").persist()
@@ -62,6 +59,10 @@ internal class TrainingDraftStore(context: Context) {
 
     fun putSeriesValue(trainingId: String, key: String, value: String?): Boolean {
         return buffers.edit().putString("series/$trainingId/$key", value).persist()
+    }
+
+    fun setActiveSeries(trainingId: String, seriesId: String) {
+        buffers.edit().putString("series/$trainingId/active", seriesId).apply()
     }
 
     fun putKeyboardDraft(trainingId: String, seriesId: String, text: String, start: Int, end: Int): Boolean {

@@ -1,0 +1,11 @@
+<resources>
+    <attr name="launchBackground" format="color" />
+    <attr name="launchInk" format="color" />
+    <color name="launch_background">#F7EFE5</color>
+    <color name="launch_ink">#2C1D16</color>
+    <style name="JournalLaunchTheme" parent="@style/JournalTheme">
+        <item name="launchBackground">@color/launch_background</item>
+        <item name="launchInk">@color/launch_ink</item>
+        <item name="android:windowDisablePreview">true</item>
+    </style>
+</resources>

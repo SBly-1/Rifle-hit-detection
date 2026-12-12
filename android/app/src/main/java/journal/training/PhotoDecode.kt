@@ -7,18 +7,22 @@ import androidx.exifinterface.media.ExifInterface
 import androidx.compose.ui.unit.IntSize
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 
 internal data class DecodedPhoto(val bitmap: Bitmap, val sourceSize: IntSize)
 
-internal fun decodePhoto(file: File, maxSide: Int = 2048): DecodedPhoto {
+internal fun decodePhoto(file: File, maxSide: Int = 2048): DecodedPhoto =
+    decodePhoto(maxSide) { file.inputStream() }
+
+internal fun decodePhoto(maxSide: Int, open: () -> InputStream): DecodedPhoto {
     require(maxSide > 0)
     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeFile(file.path, options)
+    open().use { BitmapFactory.decodeStream(it, null, options) }
     val width = options.outWidth
     val height = options.outHeight
     if (width <= 0 || height <= 0) throw IOException("Unreadable image")
     val orientation = try {
-        ExifInterface(file.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+        open().use { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL) }
     } catch (_: IOException) {
         ExifInterface.ORIENTATION_NORMAL
     }
@@ -26,7 +30,7 @@ internal fun decodePhoto(file: File, maxSide: Int = 2048): DecodedPhoto {
     options.inJustDecodeBounds = false
     options.inSampleSize = 1
     while ((maxOf(width, height) - 1) / options.inSampleSize >= maxSide) options.inSampleSize *= 2
-    val decoded = BitmapFactory.decodeFile(file.path, options) ?: throw IOException("Unreadable bitmap")
+    val decoded = open().use { BitmapFactory.decodeStream(it, null, options) } ?: throw IOException("Unreadable bitmap")
     val matrix = Matrix().apply {
         when (orientation) {
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> setScale(-1f, 1f)

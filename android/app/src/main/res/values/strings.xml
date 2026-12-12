@@ -13,9 +13,7 @@
     <string name="training_date">Дата · %1$s</string>
     <string name="training_time">Время · %1$s</string>
     <string name="choose_time">Указать время</string>
-    <string name="clear_time">Убрать время</string>
     <string name="training_note">Заметка</string>
-    <string name="save_training">Сохранить</string>
     <string name="save_failed">Не удалось сохранить тренировку. Попробуйте ещё раз.</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
 </resources>

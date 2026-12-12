@@ -39,12 +39,14 @@ internal fun trainingTotals(series: List<SeriesWithScores>): TrainingTotals {
             count++
         }
     }
-    val average = if (count > 0) sum.divide(count.toBigDecimal(), 2, RoundingMode.HALF_UP) else null
-    return TrainingTotals(count, sum, average)
+    return TrainingTotals(count, sum, sum.averageScore(count))
 }
 
+internal fun BigDecimal.averageScore(count: Int): BigDecimal? =
+    if (count > 0) divide(count.toBigDecimal(), 2, RoundingMode.HALF_UP) else null
+
 @Composable
-private fun BigDecimal.displayValue(): String = stripTrailingZeros().toPlainString().localizedScore()
+internal fun BigDecimal.displayValue(): String = stripTrailingZeros().toPlainString().localizedScore()
 
 @Composable
 internal fun TrainingSummary(series: List<SeriesWithScores>) {

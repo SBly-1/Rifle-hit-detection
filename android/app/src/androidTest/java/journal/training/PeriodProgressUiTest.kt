@@ -21,31 +21,53 @@ class PeriodProgressUiTest {
     private val context = instrumentation.targetContext.withJournalLanguage()
 
     @Test
-    fun selectedExerciseOpensExactSourceAndBackRestoresMonth(): Unit = runBlocking {
+    fun periodControlsNavigateWeeksAndMonthsAndRestoreSelection(): Unit = runBlocking {
         val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
         try {
             val dao = db.journalDao()
             val today = LocalDate.now()
-            val title = "Растяжка"
             dao.insertTraining(TrainingRow("balance", today.toString(), "Баланс", completed = true))
-            dao.insertTraining(TrainingRow("a", today.toString(), title, note = "Первая запись", completed = true))
-            dao.insertTraining(TrainingRow("b", today.toString(), title, note = "Вторая запись", completed = false))
-            dao.appendResults(dao.addSeries("a", null), listOf("8"))
-            dao.appendResults(dao.addSeries("b", null), listOf("0"))
+            val series = dao.addSeries("balance", null)
+            dao.appendResults(series, listOf("8"))
+            val format = DateTimeFormatter.ofPattern("dd.MM.uuuu")
+            fun awaitRange(period: ProgressPeriod, date: LocalDate) {
+                val range = period.range(date)
+                await(context.getString(R.string.progress_dates, range.first.format(format),
+                    range.endExclusive.minusDays(1).format(format)))
+            }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { it.setContent { MaterialTheme { TrainingJournal(dao) } } }
                 await("Баланс")
-                click(context.getString(R.string.period_progress))
+                click(context.getString(R.string.nav_analytics))
+                await(context.getString(R.string.period_progress))
+                awaitRange(ProgressPeriod.Week, today)
+                await(context.getString(R.string.progress_daily_average))
+                val day = today.format(DateTimeFormatter.ofPattern("d MMM", context.resources.configuration.locales[0]))
+                await("$day: 8")
+                await(context.getString(R.string.progress_daily_shots))
+                await("$day: 1")
+                val added = dao.appendResults(series, listOf("0")).single()
+                await("$day: 2")
+                dao.deleteResult(series, added.id)
+                await("$day: 1")
+                click(context.getString(R.string.progress_previous))
+                awaitRange(ProgressPeriod.Week, today.minusWeeks(1))
+                await(context.getString(R.string.progress_empty_chart))
+                await(context.getString(R.string.progress_no_shots))
+                click(context.getString(R.string.progress_next))
+                awaitRange(ProgressPeriod.Week, today)
                 click(context.getString(R.string.progress_month))
-                click(context.getString(R.string.progress_exercise, "Баланс"))
-                click(title)
-                click(context.getString(R.string.progress_score, "0"))
-                await("Вторая запись")
+                val first = ProgressPeriod.Week.range(today).first.withDayOfMonth(1)
+                awaitRange(ProgressPeriod.Month, first)
+                click(context.getString(R.string.progress_next))
+                awaitRange(ProgressPeriod.Month, first.plusMonths(1))
+                val removed = listOf(R.string.back_to_journal, R.string.progress_scores, R.string.progress_daily)
+                    .map { context.getString(it) }
+                check(descendants(instrumentation.uiAutomation.rootInActiveWindow).none { it.text?.toString() in removed })
                 check(instrumentation.uiAutomation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK))
-                await(context.getString(R.string.progress_exercise, title))
-                val format = DateTimeFormatter.ofPattern("dd.MM.uuuu")
-                await(context.getString(R.string.progress_dates, today.withDayOfMonth(1).format(format),
-                    today.withDayOfMonth(today.lengthOfMonth()).format(format)))
+                await("Баланс")
+                click(context.getString(R.string.nav_analytics))
+                awaitRange(ProgressPeriod.Month, first.plusMonths(1))
             }
         } finally {
             db.close()
@@ -63,7 +85,7 @@ class PeriodProgressUiTest {
         var nextScroll = SystemClock.uptimeMillis() + 700
         while (SystemClock.uptimeMillis() < deadline) {
             val tree = instrumentation.uiAutomation.rootInActiveWindow?.let(::descendants)?.toList().orEmpty()
-            tree.firstOrNull { it.text?.lines()?.contains(label) == true }?.let { return it }
+            tree.firstOrNull { it.text?.lines()?.contains(label) == true || it.contentDescription?.toString() == label }?.let { return it }
             if (SystemClock.uptimeMillis() >= nextScroll) {
                 tree.firstOrNull { it.isScrollable }?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
                 nextScroll = SystemClock.uptimeMillis() + 700

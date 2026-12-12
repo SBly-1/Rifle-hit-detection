@@ -1,4 +1,20 @@
 <resources>
-    <string name="start_first_series">Начать первую серию</string>
+    <string name="back_to_series_list">К списку серий</string>
+    <string name="training_clock_title">Время тренировки</string>
+    <string name="training_clock_hours">Часы</string>
+    <string name="training_clock_minutes">Минуты</string>
+    <string name="training_clock_done">Готово</string>
+    <string name="go_to_series">Перейти к сериям</string>
+    <string name="training_weapon">Оружие</string>
+    <string name="training_pellets">Пульки</string>
+    <string name="target_air_rifle_10m">№ 8 · Пневматическая винтовка, 10 м</string>
+    <string name="target_air_pistol_10m">№ 9 · Пневматический пистолет, 10 м</string>
+    <string name="training_target_type">Тип мишени</string>
+    <string name="training_planned_series">Количество серий</string>
+    <string name="training_shots_per_series">Выстрелов в серии</string>
+    <string name="training_choose_equipment">Выбрать из профиля: %1$s</string>
+    <string name="training_series_plan">Серий по плану: %1$d</string>
+    <string name="training_shot_plan">Выстрелов в серии по плану: %1$d</string>
+    <string name="training_extra_series">Добавить серию сверх плана</string>
     <string name="series_actions_for">Действия с серией: %1$s</string>
 </resources>

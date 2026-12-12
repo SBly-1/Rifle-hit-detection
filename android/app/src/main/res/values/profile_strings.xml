@@ -1,8 +1,27 @@
 <resources>
-    <string name="profile_equipment">Снаряжение</string>
-    <string name="profile_equipment_type">Тип оружия</string>
-    <string name="profile_rifles">Названия винтовок</string>
-    <string name="profile_targets">Названия мишеней</string>
-    <string name="profile_pellets">Названия пулек</string>
-    <string name="profile_equipment_notes">Другое снаряжение</string>
+    <string name="profile_name">Имя</string>
+    <string name="profile_change_name">Изменить имя</string>
+    <string name="profile_enter_name">Введите имя...</string>
+    <string name="profile_photo">Фото профиля</string>
+    <string name="profile_choose_photo">Изменить фото</string>
+    <string name="profile_choose_cover">Изменить фон</string>
+    <string name="profile_rifles">Моё оружие</string>
+    <string name="profile_pellets">Пульки</string>
+    <string name="profile_add_weapon">Добавить оружие</string>
+    <string name="profile_add_pellets">Добавить пульки</string>
+    <string name="profile_item_name">Название</string>
+    <string name="profile_add">Добавить</string>
+    <string name="equipment_weapon_card">Карточка оружия</string>
+    <string name="equipment_pellet_card">Карточка пулек</string>
+    <string name="equipment_delete_weapon">Удалить оружие</string>
+    <string name="equipment_delete_pellets">Удалить пульки</string>
+    <string name="equipment_year">Год выпуска</string>
+    <string name="equipment_weapon_weight">Вес, кг</string>
+    <string name="equipment_material">Материал</string>
+    <string name="equipment_notes">Заметки</string>
+    <string name="equipment_maker">Производитель</string>
+    <string name="equipment_pellet_type">Тип пулек</string>
+    <string name="equipment_diameter">Диаметр, мм</string>
+    <string name="equipment_pellet_weight">Вес пульки, г</string>
+    <string name="equipment_lot">Номер партии</string>
 </resources>
