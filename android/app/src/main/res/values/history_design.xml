@@ -8,5 +8,4 @@
     <string name="nav_records">Записи</string>
     <string name="nav_settings">Настройки</string>
     <string name="nav_profile">Профиль</string>
-    <string name="profile_training_count">Тренировок: %1$d</string>
 </resources>

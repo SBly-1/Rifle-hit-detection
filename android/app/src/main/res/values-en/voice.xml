@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_training">Voice training entry</string>
+    <string name="voice_default_title">Training</string>
+    <string name="voice_prompt">Preparing microphone…</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_reconnecting">Reconnecting to speech recognition…</string>
+    <string name="voice_language">The speech service cannot use the selected language. Check the voice input languages in Android settings.</string>
+    <string name="voice_paused">Dictation paused</string>
+    <string name="voice_finishing">Finishing dictation…</string>
+    <string name="voice_permission">Allow microphone access in app settings to dictate.</string>
+    <string name="voice_unavailable">Speech recognition is unavailable on this device.</string>
+    <string name="voice_service_error">Recognition stopped. Check the speech service and language.</string>
+    <string name="voice_series_scores">Series %1$d · %2$s</string>
+    <string name="voice_unplaced_scores">Outlines show scores with no recorded direction.</string>
+    <string name="voice_done">Done</string>
+    <string name="voice_resume">Start microphone</string>
+    <string name="voice_pause">Pause dictation</string>
+    <string name="voice_discard">Discard voice training</string>
+</resources>

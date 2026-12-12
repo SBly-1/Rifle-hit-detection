@@ -11,7 +11,4 @@
     <string name="history_results_count">Найдено тренировок: %d</string>
     <string name="compact_calendar_previous">Предыдущий месяц</string>
     <string name="compact_calendar_next">Следующий месяц</string>
-    <string name="compact_calendar_year">Выбрать год</string>
-    <string name="compact_calendar_change_year">%1$s. Выбрать год</string>
-    <string name="compact_calendar_year_range">От %1$d до %2$d</string>
 </resources>

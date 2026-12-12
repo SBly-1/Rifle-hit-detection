@@ -1,0 +1,9 @@
+<resources>
+    <style name="LaunchCoffeeSystem" parent="LaunchCoffeeDark" />
+    <style name="LaunchRedSystem" parent="LaunchRedDark" />
+    <style name="LaunchOrangeSystem" parent="LaunchOrangeDark" />
+    <style name="LaunchGreenSystem" parent="LaunchGreenDark" />
+    <style name="LaunchBlueSystem" parent="LaunchBlueDark" />
+    <style name="LaunchPlumSystem" parent="LaunchPlumDark" />
+    <style name="LaunchGraphiteSystem" parent="LaunchGraphiteDark" />
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <style name="JournalLaunchTheme" parent="@style/JournalTheme">
+        <item name="launchBackground">@color/launch_background</item>
+        <item name="launchInk">@color/launch_ink</item>
+        <item name="android:windowSplashScreenBackground">?attr/launchBackground</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launch_logo</item>
+    </style>
+</resources>

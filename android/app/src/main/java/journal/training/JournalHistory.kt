@@ -31,15 +31,15 @@ import java.time.format.DateTimeFormatter
 
 data class HistoryEntry(@Embedded val training: TrainingRow, val seriesCount: Int)
 
+internal val newestTrainingFirst = compareByDescending<HistoryEntry> { it.training.date }
+    .thenByDescending { it.training.time }
+    .thenBy { it.training.id }
+
 /** Show saved details until the next save, and keep locally recovered new cards accessible. */
 internal fun mergeJournalHistory(persisted: List<HistoryEntry>, drafts: List<TrainingRow>): List<HistoryEntry> {
     val entries = persisted.associateByTo(mutableMapOf()) { it.training.id }
     for (card in drafts) entries.putIfAbsent(card.id, HistoryEntry(card, 0))
-    return entries.values.sortedWith(
-        compareByDescending<HistoryEntry> { it.training.date }
-            .thenByDescending { it.training.time }
-            .thenBy { it.training.id },
-    )
+    return entries.values.sortedWith(newestTrainingFirst)
 }
 
 private val historyCardMinHeight = 72.dp
@@ -58,6 +58,8 @@ internal fun JournalHome(
     onDelete: (String) -> Unit,
     analyticsOpen: Boolean = false,
     onCloseAnalytics: () -> Unit = {},
+    onVoice: () -> Unit = {},
+    voiceBar: (@Composable () -> Unit)? = null,
 ) {
     val focus = LocalFocusManager.current
     var profileOpen by rememberSaveable { mutableStateOf(false) }
@@ -78,7 +80,7 @@ internal fun JournalHome(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
                 Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                    JournalBottomBar(tab,
+                    if (voiceBar != null) voiceBar() else JournalBottomBar(tab,
                         onRecords = { settingsOpen = false; profileOpen = false; onCloseAnalytics() },
                         onAnalytics = { focus.clearFocus(); settingsOpen = false; profileOpen = false; onProgress() },
                         onSettings = { focus.clearFocus(); settingsOpen = true },
@@ -87,23 +89,30 @@ internal fun JournalHome(
                 }
             },
             floatingActionButton = {
-                if (tab == JournalTab.Records) FloatingActionButton(
-                    onClick = { focus.clearFocus(); onAdd() },
-                    shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ) {
-                    Icon(painterResource(R.drawable.ic_history_plus), stringResource(R.string.add_training))
+                if (tab == JournalTab.Records && voiceBar == null) Column(horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SmallFloatingActionButton(onClick = { focus.clearFocus(); onVoice() }, shape = CircleShape,
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer) {
+                        Icon(painterResource(R.drawable.ic_microphone), stringResource(R.string.voice_training))
+                    }
+                    FloatingActionButton(
+                        onClick = { focus.clearFocus(); onAdd() },
+                        shape = CircleShape, containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_history_plus), stringResource(R.string.add_training))
+                    }
                 }
             },
         ) { padding ->
             tabs.SaveableStateProvider(tab.name) {
                 when (tab) {
                     JournalTab.Settings -> JournalSettingsScreen(dao, Modifier.fillMaxSize().padding(padding))
-                    JournalTab.Analytics -> PeriodProgressScreen(dao, entries, Modifier.fillMaxSize().padding(padding),
-                        onBack = onCloseAnalytics, onOpen = onOpen)
-                    JournalTab.Profile -> Box(Modifier.padding(padding)) { JournalProfile(entries) }
+                    JournalTab.Analytics -> PeriodProgressScreen(dao, Modifier.fillMaxSize().padding(padding), onBack = onCloseAnalytics)
+                    JournalTab.Profile -> Box(Modifier.padding(padding)) { JournalProfile() }
                     JournalTab.Records -> HistoryFeed(entries, filter, onFilterChange, onOpen, onProgress, onDelete, listState,
-                        bottomPadding = padding.calculateBottomPadding() + 86.dp)
+                        bottomPadding = padding.calculateBottomPadding() + if (voiceBar == null) 144.dp else 12.dp)
                 }
             }
         }
@@ -162,7 +171,7 @@ private fun HistoryFeed(
                     Text(
                         stringResource(R.string.history_section),
                         Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleLarge,
                     )
                     if (filter.active && visibleEntries.isNotEmpty()) {
                         Text(
@@ -239,7 +248,7 @@ private fun JournalSettingsScreen(dao: JournalDao, modifier: Modifier) {
         HorizontalDivider()
         JournalAppearancePicker()
         HorizontalDivider()
-        JournalAccentPicker()
+        JournalThemeColorPicker()
         HorizontalDivider()
         BackupActions(dao)
         PrivacyPolicyAction()
@@ -258,8 +267,7 @@ private fun HistoryCard(entry: HistoryEntry, modifier: Modifier, shape: Shape, o
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(row.title.ifBlank { stringResource(R.string.training_untitled) },
                     style = MaterialTheme.typography.titleLarge)
-                val count = stringResource(R.string.history_series_count, entry.seriesCount)
-                Text(row.time?.let { stringResource(R.string.history_time_and_count, it, count) } ?: count,
+                Text(stringResource(R.string.history_series_count, entry.seriesCount),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
             }
             Icon(painterResource(R.drawable.ic_history_forward), null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)

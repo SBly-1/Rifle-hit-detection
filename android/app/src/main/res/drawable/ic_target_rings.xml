@@ -3,4 +3,10 @@
     android:viewportWidth="108" android:viewportHeight="108">
     <path android:fillColor="@android:color/black" android:fillType="evenOdd"
         android:pathData="@string/launcher_target_path" />
+    <path android:pathData="@string/launcher_upper_puncture"
+        android:fillColor="@android:color/black" android:strokeColor="@android:color/white"
+        android:strokeWidth="1.5" android:strokeLineJoin="round" />
+    <path android:pathData="@string/launcher_lower_puncture"
+        android:fillColor="@android:color/black" android:strokeColor="@android:color/white"
+        android:strokeWidth="1.5" android:strokeLineJoin="round" />
 </vector>

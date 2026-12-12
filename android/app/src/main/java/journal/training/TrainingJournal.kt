@@ -1,10 +1,14 @@
 package journal.training
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
+import android.os.Build
+import android.view.ContextThemeWrapper
+import android.view.View
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -44,8 +49,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -59,13 +65,35 @@ import kotlinx.coroutines.launch
 private val calendarDate = DateTimeFormatter.ofPattern("dd.MM.uuuu")
 private val clockTime = DateTimeFormatter.ofPattern("HH:mm")
 
+private fun newTrainingRow(id: String, date: String?, previous: TrainingRow?, title: String = "") =
+    TrainingRow(id = id, date = date ?: LocalDate.now().toString(), title = title,
+        time = LocalTime.now().format(clockTime), weaponName = previous?.weaponName,
+        pelletName = previous?.pelletName, targetType = previous?.targetType)
+
 private val editingCardSaver = listSaver<TrainingRow, String>(
-    save = { listOf(it.id, it.date, it.title, it.time.orEmpty(), it.note.orEmpty()) },
+    save = { listOf(it.id, it.date, it.title, it.time.orEmpty(), it.note.orEmpty(),
+        it.weaponName.orEmpty(), it.pelletName.orEmpty(), it.targetType.orEmpty(),
+        it.plannedSeries?.toString().orEmpty(), it.shotsPerSeries?.toString().orEmpty()) },
     restore = { TrainingRow(
         id = it[0], date = it[1], title = it[2], time = it[3].ifEmpty { null },
         note = it[4].ifEmpty { null },
+        weaponName = it.getOrNull(5)?.ifEmpty { null }, pelletName = it.getOrNull(6)?.ifEmpty { null },
+        targetType = it.getOrNull(7)?.ifEmpty { null }, plannedSeries = it.getOrNull(8)?.toIntOrNull(),
+        shotsPerSeries = it.getOrNull(9)?.toIntOrNull(),
     ) },
 )
+
+@Composable
+private fun JournalLoading(modifier: Modifier = Modifier) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        CircularProgressIndicator(modifier)
+    } else {
+        AndroidView(modifier = modifier.fillMaxSize(), factory = { context ->
+            val style = JournalThemeColor.read(context).launchStyle(JournalAppearance.read(context))
+            View(ContextThemeWrapper(context, style)).apply { setBackgroundResource(R.drawable.launch_window) }
+        })
+    }
+}
 
 @Composable
 internal fun TrainingJournal(dao: JournalDao) {
@@ -95,7 +123,7 @@ internal fun TrainingJournal(dao: JournalDao) {
             Text(stringResource(R.string.import_recovery))
             TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.import_retry)) }
         }
-        null -> CircularProgressIndicator()
+        null -> JournalLoading()
     }
 }
 
@@ -104,6 +132,7 @@ private fun JournalScreens(
     dao: JournalDao, drafts: TrainingDraftStore, history: List<HistoryEntry>?, pending: Set<String>, refreshRequests: () -> Unit,
 ) {
     var newId by rememberSaveable { mutableStateOf<String?>(null) }
+    var voiceId by rememberSaveable { mutableStateOf<String?>(null) }
     var newDate by rememberSaveable { mutableStateOf<String?>(null) }
     var filter by rememberSaveable(stateSaver = HistoryFilter.saver) { mutableStateOf(HistoryFilter()) }
     val importRefresh by ImportRecovery.refresh.collectAsState()
@@ -120,8 +149,19 @@ private fun JournalScreens(
             mergeJournalHistory(rows, drafts.cards().filterNot { it.id in pending })
         } else emptyList()
         when {
-            rows == null -> Column(content.padding(24.dp)) { CircularProgressIndicator() }
+            rows == null -> Column(content) { JournalLoading() }
             id == null -> screenState.SaveableStateProvider("history") {
+                val voiceSeed = voiceId?.let { session ->
+                    val title = stringResource(R.string.voice_default_title)
+                    rememberSaveable(session, saver = editingCardSaver) {
+                        newTrainingRow(session, filter.newTrainingDate(LocalDate.now()).toString(),
+                            rows.minWithOrNull(newestTrainingFirst)?.training, title)
+                    }
+                }
+                var afterRecording by remember { mutableStateOf<(() -> Unit)?>(null) }
+                fun leaveRecords(action: () -> Unit) {
+                    if (voiceSeed == null) action() else afterRecording = action
+                }
                 JournalHome(
                     dao = dao,
                     entries = entries,
@@ -129,72 +169,85 @@ private fun JournalScreens(
                         WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
                     ).imePadding(),
                     filter = filter,
+                    onVoice = { voiceId = UUID.randomUUID().toString() },
+                    voiceBar = voiceSeed?.let { seed -> {
+                        VoiceTrainingBar(dao, seed, finishRequested = afterRecording != null) {
+                            voiceId = null
+                            afterRecording?.invoke()
+                            afterRecording = null
+                        }
+                    } },
                     onFilterChange = { filter = it },
                     onAdd = {
                         newDate = filter.newTrainingDate(LocalDate.now()).toString()
                         newId = UUID.randomUUID().toString()
                         selectedId = newId
                     },
-                    onOpen = { selectedId = it },
-                    onProgress = { progressOpen = true },
+                    onOpen = { trainingId ->
+                        leaveRecords {
+                            newId = trainingId.takeIf { rows.none { entry -> entry.training.id == trainingId } }
+                            newDate = null
+                            selectedId = trainingId
+                        }
+                    },
+                    onProgress = { leaveRecords { progressOpen = true } },
                     analyticsOpen = progressOpen,
                     onCloseAnalytics = { progressOpen = false },
-                    onDelete = { trainingId -> if (drafts.requestDeletion(trainingId)) refreshRequests() },
+                    onDelete = { trainingId -> leaveRecords {
+                        if (drafts.requestDeletion(trainingId)) refreshRequests()
+                    } },
                 )
+
             }
             id in pending || (id != newId && rows.none { it.training.id == id } && drafts.card(id) == null) -> {
                 LaunchedEffect(id) { selectedId = null }
             }
-            else -> TrainingForm(
+            else -> TrainingSession(
                 id = id,
-                initialDate = newDate.takeIf { id == newId },
+                newCard = {
+                    newTrainingRow(id, newDate, rows.minWithOrNull(newestTrainingFirst)?.training)
+                },
                 original = rows.find { it.training.id == id }?.training,
                 drafts = drafts,
                 dao = dao,
                 modifier = content,
-                backLabel = if (progressOpen) R.string.back_to_progress else R.string.back_to_journal,
                 onClose = { selectedId = null },
-                onDeletionRequested = { selectedId = null; refreshRequests() },
             )
         }
     }
 }
 
 @Composable
-private fun TrainingForm(
+private fun TrainingSession(
     id: String,
-    initialDate: String?,
+    newCard: () -> TrainingRow,
     original: TrainingRow?,
     drafts: TrainingDraftStore,
     dao: JournalDao,
     modifier: Modifier,
-    backLabel: Int,
     onClose: () -> Unit,
-    onDeletionRequested: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val initial = remember(id) { drafts.card(id) ?: original }
+    val resumeStart = remember(id) { drafts.firstSeriesRequested(id) }
+    val initial = remember(id) { if (original != null && !resumeStart) original else drafts.card(id) ?: original }
     var card by rememberSaveable(id, stateSaver = editingCardSaver) {
-        mutableStateOf(initial ?: TrainingRow(id = id, date = initialDate ?: LocalDate.now().toString(), title = ""))
+        mutableStateOf(initial ?: newCard())
     }
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<Int?>(null) }
-    var pendingStart by remember(id) { mutableStateOf(drafts.firstSeriesRequested(id)) }
-    var seriesReady by remember(id) { mutableStateOf(false) }
+    var seriesOpen by rememberSaveable(id) { mutableStateOf(original != null && !resumeStart) }
 
     fun edit(updated: TrainingRow) {
         if (saving) return
         if (drafts.putCard(updated)) {
             card = updated
-            pendingStart = false
             saveError = null
         } else {
             saveError = R.string.save_failed
         }
     }
 
-    fun save(startSeries: Boolean = false) {
+    fun startSeries() {
         if (saving || card.title.isBlank()) return
         saving = true
         saveError = null
@@ -204,21 +257,15 @@ private fun TrainingForm(
         )
         scope.launch {
             try {
-                if (startSeries) {
-                    if (!drafts.putCard(row, startFirstSeries = true)) {
-                        saveError = R.string.save_failed
-                        return@launch
-                    }
-                    pendingStart = true
-                    val seriesId = dao.startFirstSeries(row)
-                    if (drafts.openFirstSeries(id, seriesId)) {
-                        seriesReady = true
-                        pendingStart = false
-                    } else saveError = R.string.save_failed
-                } else {
-                    if (original == null) dao.insertTraining(row) else dao.updateTraining(row)
-                    if (drafts.clearCard(id)) onClose() else saveError = R.string.save_failed
+                if (!drafts.putCard(row, startFirstSeries = true)) {
+                    saveError = R.string.save_failed
+                    return@launch
                 }
+                dao.prepareTrainingSeries(row)
+                if (drafts.clearCard(id)) {
+                    card = row
+                    seriesOpen = true
+                } else saveError = R.string.save_failed
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -230,24 +277,34 @@ private fun TrainingForm(
     }
 
     LaunchedEffect(id) {
-        if (pendingStart) save(startSeries = true)
+        if (resumeStart) startSeries()
     }
 
-    BackHandler { if (!saving) onClose() }
+    BackHandler {
+        if (!saving) {
+            if (!seriesOpen && original != null) seriesOpen = true else onClose()
+        }
+    }
+    if (seriesOpen) {
+        TrainingSeriesScreen(dao, original ?: card, modifier, onEditDetails = {
+            card = drafts.card(id) ?: original ?: card
+            saveError = null
+            seriesOpen = false
+        }, onJournal = onClose)
+        return
+    }
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     val selectedDate = LocalDate.parse(card.date)
-    val canSave = card.title.isNotBlank() && !saving
+    var timeOpen by rememberSaveable(id) { mutableStateOf(false) }
+    var calendarOpen by rememberSaveable(id) { mutableStateOf(false) }
+    val canStart = card.title.isNotBlank() && !saving
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Column(
             Modifier.weight(1f).widthIn(max = 680.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 24.dp),
+                .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 32.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
-            TextButton(onClick = onClose, enabled = !saving, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                Text("←", Modifier.clearAndSetSemantics { }.padding(end = 8.dp), style = type.titleMedium)
-                Text(stringResource(backLabel))
-            }
             Text(
                 stringResource(if (original == null && initial == null) R.string.new_training else R.string.edit_training),
                 modifier = Modifier.semantics { heading() }, style = type.headlineLarge, color = colors.onSurface,
@@ -257,46 +314,25 @@ private fun TrainingForm(
                 label = { Text(stringResource(R.string.training_title)) }, singleLine = true,
                 textStyle = type.titleLarge, shape = MaterialTheme.shapes.medium,
             )
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        DatePickerDialog(context, { _, year, month, day ->
-                            edit(card.copy(date = LocalDate.of(year, month + 1, day).toString()))
-                        }, selectedDate.year, selectedDate.monthValue - 1, selectedDate.dayOfMonth).show()
-                    }, shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 14.dp),
-                ) { Text(stringResource(R.string.training_date, selectedDate.format(calendarDate))) }
-                OutlinedButton(
-                    onClick = {
-                        val current = card.time?.let(LocalTime::parse) ?: LocalTime.now()
-                        TimePickerDialog(context, { _, hour, minute ->
-                            edit(card.copy(time = LocalTime.of(hour, minute).format(clockTime)))
-                        }, current.hour, current.minute, true).show()
-                    }, shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 14.dp),
-                ) {
-                    Text(card.time?.let { stringResource(R.string.training_time, it) } ?: stringResource(R.string.choose_time))
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val date = selectedDate.format(calendarDate)
+                PickerField(date, R.drawable.ic_history_calendar, stringResource(R.string.training_date, date),
+                    Modifier.weight(1f), enabled = !saving) {
+                    calendarOpen = true
                 }
-                if (card.time != null) {
-                    TextButton(onClick = { edit(card.copy(time = null)) }) { Text(stringResource(R.string.clear_time)) }
+                val time = card.time
+                PickerField(time ?: "––:––", R.drawable.ic_time,
+                    time?.let { stringResource(R.string.training_time, it) } ?: stringResource(R.string.choose_time),
+                    Modifier.weight(1f), enabled = !saving) {
+                    timeOpen = true
                 }
             }
+            TrainingSetupFields(card, enabled = !saving, onEdit = ::edit)
             OutlinedTextField(
                 card.note.orEmpty(), { edit(card.copy(note = it)) }, Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.training_note)) }, minLines = 2,
                 shape = MaterialTheme.shapes.medium,
-            )
-            if (seriesReady || (original != null && !pendingStart)) {
-                TrainingSeriesSection(dao, id)
-                TrainingReportAction(dao, card)
-            } else {
-                OutlinedButton(
-                    onClick = { save(startSeries = true) }, enabled = canSave,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = MaterialTheme.shapes.medium,
-                ) { Text(stringResource(R.string.start_first_series), style = type.titleMedium) }
-            }
-            HorizontalDivider(color = colors.outlineVariant)
-            TrainingDeletionAction(
-                drafts = drafts, training = original ?: card.takeIf { drafts.card(id) != null },
-                enabled = !saving, onRequested = onDeletionRequested,
             )
         }
         HorizontalDivider(color = colors.outlineVariant)
@@ -306,11 +342,40 @@ private fun TrainingForm(
         ) {
             saveError?.let { Text(stringResource(it), color = colors.error, style = type.bodyMedium) }
             Button(
-                enabled = canSave, onClick = { save() },
+                enabled = canStart, onClick = ::startSeries,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp), shape = MaterialTheme.shapes.medium,
             ) {
-                Text(stringResource(R.string.save_training), style = type.titleMedium)
+                Text(stringResource(R.string.go_to_series), style = type.titleMedium)
             }
+        }
+    }
+    if (timeOpen) {
+        val initialTime = remember(id) { card.time?.let(LocalTime::parse) ?: LocalTime.now() }
+        TrainingTimeDialog(initialTime, onDismiss = { timeOpen = false }) { selected ->
+            edit(card.copy(time = selected.format(clockTime)))
+            timeOpen = false
+        }
+    }
+    if (calendarOpen) {
+        TrainingDateDialog(selectedDate, onDismiss = { calendarOpen = false }) { date ->
+            edit(card.copy(date = date.toString()))
+            calendarOpen = false
+        }
+    }
+}
+
+@Composable
+private fun PickerField(value: String, icon: Int, description: String, modifier: Modifier, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick, enabled = enabled,
+        modifier = modifier.heightIn(min = 52.dp).semantics { contentDescription = description },
+        shape = MaterialTheme.shapes.medium, contentPadding = PaddingValues(horizontal = 12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically) {
+            Text(value, Modifier.padding(end = 6.dp), style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 1, softWrap = false)
+            Icon(painterResource(icon), null, Modifier.size(20.dp))
         }
     }
 }

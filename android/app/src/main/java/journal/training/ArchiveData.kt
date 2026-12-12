@@ -7,6 +7,19 @@ import java.time.LocalTime
 
 internal fun JSONObject.string(key: String) = get(key) as String
 internal fun JSONObject.optional(key: String) = if (isNull(key)) null else string(key)
+internal fun JSONObject.putTrainingSetup(row: TrainingRow): JSONObject =
+    put("weaponName", row.weaponName).put("pelletName", row.pelletName).put("targetType", row.targetType)
+        .put("plannedSeries", row.plannedSeries).put("shotsPerSeries", row.shotsPerSeries)
+
+internal fun JSONObject.optionalCount(key: String): Int? =
+    if (isNull(key)) null else (get(key) as Int).also { require(it > 0) }
+
+internal fun TrainingRow.withSetupFrom(json: JSONObject) = copy(
+    weaponName = json.optional("weaponName"), pelletName = json.optional("pelletName"),
+    targetType = json.optional("targetType"), plannedSeries = json.optionalCount("plannedSeries"),
+    shotsPerSeries = json.optionalCount("shotsPerSeries"),
+)
+
 internal fun JSONObject.integer(key: String): Int {
     val value = get(key)
     require(value is Int && value in 0 until Int.MAX_VALUE)
@@ -42,7 +55,7 @@ internal data class ArchiveData(
             // Validate the key structure before extracting its owner.
             require(drafts.keys.all { it.split('/').size >= 2 && it.split('/')[1].isNotBlank() })
             return ArchiveData(
-                root.recordList("trainings").map { TrainingRow(simpleId(it.string("id")), it.string("date"), it.string("title"), it.optional("time"), it.optional("note"), it.get("completed") as Boolean) },
+                root.recordList("trainings").map { TrainingRow(simpleId(it.string("id")), it.string("date"), it.string("title"), it.optional("time"), it.optional("note"), it.get("completed") as Boolean).withSetupFrom(it) },
                 root.recordList("series").map { SeriesRow(simpleId(it.string("id")), it.string("trainingId"), it.integer("position"), it.optional("name")) },
                 root.recordList("results").map { ResultRow(identifier(it.string("id")), it.string("seriesId"), it.integer("position"), score(it.string("value"))) },
                 root.recordList("attachments").map { AttachmentRow(simpleId(it.string("id")), it.string("seriesId"), "") },
@@ -101,6 +114,8 @@ internal data class ArchiveData(
                     require(p.size == 2)
                     val card = JSONObject(value as String)
                     card.string("title"); card.optional("note"); validateDate(card.string("date"), card.optional("time"))
+                    card.optional("weaponName"); card.optional("pelletName"); card.optional("targetType")
+                    card.optionalCount("plannedSeries"); card.optionalCount("shotsPerSeries")
                 }
                 "deleting" -> require(p.size == 2 && value == true && (owner in stored || "card/$owner" in drafts))
                 "series" -> {

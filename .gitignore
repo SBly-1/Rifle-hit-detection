@@ -18,6 +18,9 @@ __pycache__/
 /runs/
 /mlruns/
 
+# Local Target Log fixtures for the Android emulator
+/android/local-test-data/
+
 # Local Office copies and revision report for the presentation with source photos
 /docs/article_opencv.docx
 /docs/presentation/Выступление_и_ответы.docx

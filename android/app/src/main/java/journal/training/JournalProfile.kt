@@ -1,68 +1,86 @@
 package journal.training
 
 import android.content.Context
-import android.content.SharedPreferences
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun JournalProfile(entries: List<HistoryEntry>) {
+internal fun JournalProfile() {
     val context = LocalContext.current
-    val profile = remember(context) { context.getSharedPreferences("journal-profile", Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.getSharedPreferences("journal-profile", Context.MODE_PRIVATE) }
+    var identity by remember(prefs) { mutableStateOf(ProfileIdentity.read(prefs)) }
+
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.nav_profile), Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineMedium)
-        Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.profile_training_count, entries.size), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.history_series_count, entries.sumOf { it.seriesCount }))
-            }
+        EditableProfileHeader(identity) { updated ->
+            updated.save(context.contentResolver, prefs, identity)
+            identity = updated
         }
-        Text(stringResource(R.string.profile_equipment), Modifier.semantics { heading() },
-            style = MaterialTheme.typography.titleLarge)
-        ProfileField(profile, "equipment-type", R.string.profile_equipment_type)
-        ProfileField(profile, "rifles", R.string.profile_rifles, singleLine = false)
-        ProfileField(profile, "targets", R.string.profile_targets, singleLine = false)
-        ProfileField(profile, "pellets", R.string.profile_pellets, singleLine = false)
-        ProfileField(profile, "notes", R.string.profile_equipment_notes, singleLine = false)
+        EquipmentSection(prefs, EquipmentKind.Weapon)
+        EquipmentSection(prefs, EquipmentKind.Pellets)
     }
 }
 
 @Composable
-private fun ProfileField(profile: SharedPreferences, key: String, label: Int, singleLine: Boolean = true) {
-    var value by remember(profile, key) { mutableStateOf(profile.getString(key, null).orEmpty()) }
-    OutlinedTextField(
-        value = value,
-        onValueChange = { updated ->
-            value = updated
-            profile.edit().putString(key, updated).apply()
-        },
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(stringResource(label)) },
-        singleLine = singleLine,
-        maxLines = if (singleLine) 1 else 4,
-    )
+internal fun ProfileHeader(
+    name: String, photo: Bitmap?, cover: Bitmap?, onEdit: (ProfileAction) -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val foreground = if (cover == null) colors.onPrimaryContainer else Color.White
+    Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraLarge).background(colors.primaryContainer)) {
+        val coverLabel = stringResource(R.string.profile_choose_cover)
+        Box(Modifier.matchParentSize().clickable(role = Role.Button) { onEdit(ProfileAction.Cover) }
+            .semantics { contentDescription = coverLabel }) {
+            if (cover != null) {
+                Image(cover.asImageBitmap(), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(
+                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.84f)))))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(20.dp)) {
+            val photoLabel = stringResource(R.string.profile_photo)
+            Box(Modifier.size(124.dp).clip(CircleShape).background(colors.secondaryContainer)
+                .border(2.dp, colors.surface, CircleShape)
+                .clickable(role = Role.Button, onClickLabel = stringResource(R.string.profile_choose_photo)) {
+                    onEdit(ProfileAction.Photo)
+                }.semantics { contentDescription = photoLabel }, contentAlignment = Alignment.Center) {
+                if (photo == null) Icon(painterResource(R.drawable.ic_nav_profile), null,
+                    Modifier.size(66.dp), tint = colors.onSecondaryContainer)
+                else Image(photo.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.clickable(role = Role.Button, onClickLabel = stringResource(R.string.profile_change_name)) {
+                onEdit(ProfileAction.Name)
+            }.sizeIn(minWidth = 48.dp, minHeight = 48.dp), contentAlignment = Alignment.CenterStart) {
+                Text(name.ifBlank { stringResource(R.string.profile_enter_name) }, Modifier.semantics { heading() },
+                    color = foreground, style = MaterialTheme.typography.headlineMedium)
+            }
+        }
+    }
 }

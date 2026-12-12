@@ -1,6 +1,5 @@
 package journal.training
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
@@ -24,10 +23,11 @@ internal fun JournalBottomBar(
     tab: JournalTab, onRecords: () -> Unit, onAnalytics: () -> Unit,
     onSettings: () -> Unit, onProfile: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = CircleShape, color = colors.surfaceContainerHigh,
-        border = BorderStroke(1.dp, colors.outlineVariant)) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).journalGlass(CircleShape),
+        shape = CircleShape,
+        color = Color.Transparent,
+    ) {
         Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             BarItem(R.drawable.ic_nav_book, R.string.nav_records, onRecords, selected = tab == JournalTab.Records)
             BarItem(R.drawable.ic_history_progress, R.string.nav_analytics, onAnalytics, selected = tab == JournalTab.Analytics)

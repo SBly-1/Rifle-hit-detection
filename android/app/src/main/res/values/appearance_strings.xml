@@ -3,13 +3,15 @@
     <string name="theme_system">Как в системе</string>
     <string name="theme_light">Светлая</string>
     <string name="theme_dark">Тёмная</string>
-    <string name="appearance_accent">Акцентный цвет</string>
+    <string name="appearance_theme_color">Цвет темы</string>
     <string name="accent_coffee">Кофейный</string>
+    <string name="accent_red">Красный</string>
+    <string name="accent_orange">Оранжевый</string>
     <string name="accent_green">Зелёный</string>
     <string name="accent_blue">Синий</string>
     <string name="accent_plum">Сливовый</string>
+    <string name="accent_graphite">Графитовый</string>
     <string name="appearance_language">Язык</string>
-    <string name="language_system">Язык устройства</string>
     <string name="language_russian">Русский</string>
     <string name="language_english">English</string>
 </resources>

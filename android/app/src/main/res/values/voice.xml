@@ -1,0 +1,19 @@
+<resources>
+    <string name="voice_training">Голосовой ввод тренировки</string>
+    <string name="voice_default_title">Тренировка</string>
+    <string name="voice_prompt">Подготовка микрофона…</string>
+    <string name="voice_listening">Слушаю…</string>
+    <string name="voice_reconnecting">Восстанавливаю голосовой ввод…</string>
+    <string name="voice_language">Службе распознавания недоступен выбранный язык. Проверьте языки голосового ввода в настройках Android.</string>
+    <string name="voice_paused">Диктовка приостановлена</string>
+    <string name="voice_finishing">Завершаю диктовку…</string>
+    <string name="voice_permission">Для диктовки разрешите доступ к микрофону в настройках приложения.</string>
+    <string name="voice_unavailable">На устройстве недоступна служба распознавания речи.</string>
+    <string name="voice_service_error">Распознавание прервалось. Проверьте службу голосового ввода и выбранный язык.</string>
+    <string name="voice_series_scores">Серия %1$d · %2$s</string>
+    <string name="voice_unplaced_scores">Контуром показаны результаты без направления.</string>
+    <string name="voice_done">Готово</string>
+    <string name="voice_resume">Включить микрофон</string>
+    <string name="voice_pause">Приостановить диктовку</string>
+    <string name="voice_discard">Отменить голосовую тренировку</string>
+</resources>

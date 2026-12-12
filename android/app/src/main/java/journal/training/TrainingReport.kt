@@ -117,7 +117,8 @@ internal fun writeTrainingReport(
         }
         if (result.count > 0) pages.text(context.getString(R.string.report_average_by_series), 16f, bold = true)
         for ((index, item) in series.withIndex()) {
-            val number = context.getString(R.string.series_number, index + 1)
+            val position = if (card.plannedSeries != null) item.series.position else index
+            val number = context.getString(R.string.series_number, position + 1)
             pages.text(listOfNotNull(number, item.series.name?.takeIf(String::isNotBlank)).joinToString(" · "), 16f, bold = true)
             val totals = trainingTotals(listOf(item))
             pages.text(context.getString(R.string.analytics_score_count, totals.count))
