@@ -104,18 +104,30 @@ private fun TrainingDropdown(
     fieldLabel: String, value: String?, enabled: Boolean, chooseLabel: String,
     onOpen: () -> Unit = {}, items: @Composable (Dp, () -> Unit) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    JournalDropdown(enabled, onOpen, anchor = { modifier, expanded ->
+        OutlinedTextField(
+            value = value.orEmpty(), onValueChange = {}, readOnly = true, enabled = enabled,
+            modifier = modifier.semantics { contentDescription = chooseLabel },
+            label = { Text(fieldLabel) }, singleLine = true, shape = MaterialTheme.shapes.medium,
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
+        )
+    }, items = items)
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun JournalDropdown(
+    enabled: Boolean,
+    onOpen: () -> Unit = {},
+    anchor: @Composable (Modifier, Boolean) -> Unit,
+    items: @Composable (Dp, () -> Unit) -> Unit,
+) {
+    var expanded by remember(enabled) { mutableStateOf(false) }
     ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { open ->
         if (open) onOpen()
         expanded = open
     }) {
-        OutlinedTextField(
-            value = value.orEmpty(), onValueChange = {}, readOnly = true, enabled = enabled,
-            modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled)
-                .semantics { contentDescription = chooseLabel },
-            label = { Text(fieldLabel) }, singleLine = true, shape = MaterialTheme.shapes.medium,
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-        )
+        anchor(Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled), expanded)
         val colors = MaterialTheme.colorScheme
         val menuShape = MaterialTheme.shapes.medium
         val scroll = rememberScrollState()

@@ -65,11 +65,12 @@ internal data class ProfileIdentity(val name: String, val photo: String?, val co
 internal data class ProfileImage(val bitmap: Bitmap? = null, val failed: Boolean = false)
 
 @Composable
-internal fun profileImage(uri: String?, maxSide: Int): ProfileImage {
+internal fun profileImage(uri: String?, maxSide: Int): ProfileImage? {
+    if (uri == null) return ProfileImage()
     val resolver = LocalContext.current.contentResolver
-    return key(uri, maxSide) {
-        val result by produceState(ProfileImage(), resolver) {
-            if (uri != null) value = withContext(Dispatchers.IO) {
+    return key(uri, maxSide, resolver) {
+        val result by produceState<ProfileImage?>(null) {
+            value = withContext(Dispatchers.IO) {
                 try {
                     ProfileImage(decodePhoto(maxSide) {
                         resolver.openInputStream(Uri.parse(uri)) ?: throw IOException("Image unavailable")
@@ -96,7 +97,7 @@ internal enum class ProfileAction(val label: Int) {
 }
 
 @Composable
-internal fun EditableProfileHeader(identity: ProfileIdentity, onSave: (ProfileIdentity) -> Unit) {
+internal fun EditableProfileHeader(identity: ProfileIdentity, photo: Bitmap?, cover: Bitmap?, onSave: (ProfileIdentity) -> Unit) {
     var action by rememberSaveable { mutableStateOf<ProfileAction?>(null) }
     var selectedUri by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -109,9 +110,7 @@ internal fun EditableProfileHeader(identity: ProfileIdentity, onSave: (ProfileId
     }
 
     val colors = MaterialTheme.colorScheme
-    val photo = profileImage(identity.photo, profilePhotoMaxSide)
-    val cover = profileImage(identity.cover, 1280)
-    ProfileHeader(identity.name, photo.bitmap, cover.bitmap) { target ->
+    ProfileHeader(identity.name, photo, cover) { target ->
         action = target
         if (target != ProfileAction.Name) picker.launch(arrayOf("image/*"))
     }
@@ -142,16 +141,16 @@ internal fun EditableProfileHeader(identity: ProfileIdentity, onSave: (ProfileId
                 title = { Text(stringResource(choice.label)) },
                 text = {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                        preview.bitmap?.let { bitmap ->
+                        preview?.bitmap?.let { bitmap ->
                             val frame = if (isPhoto) Modifier.size(124.dp).clip(CircleShape)
                                 else Modifier.fillMaxWidth().height(160.dp).clip(MaterialTheme.shapes.medium)
                             Image(bitmap.asImageBitmap(), null, frame, contentScale = ContentScale.Crop)
                         }
-                        if (saveFailed || preview.failed) Text(stringResource(R.string.photo_import_failed), color = colors.error)
-                        else if (preview.bitmap == null) CircularProgressIndicator()
+                        if (saveFailed || preview?.failed == true) Text(stringResource(R.string.photo_import_failed), color = colors.error)
+                        else if (preview == null) CircularProgressIndicator()
                     }
                 },
-                confirmButton = { TextButton(enabled = preview.bitmap != null, onClick = {
+                confirmButton = { TextButton(enabled = preview?.bitmap != null, onClick = {
                     try {
                         onSave(if (isPhoto) identity.copy(photo = uri) else identity.copy(cover = uri))
                         closeEditor()

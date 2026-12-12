@@ -29,16 +29,22 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun JournalProfile() {
+internal fun JournalProfile(
+    loadImage: @Composable (String?, Int) -> ProfileImage? = { uri, size -> profileImage(uri, size) },
+) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("journal-profile", Context.MODE_PRIVATE) }
     var identity by remember(prefs) { mutableStateOf(ProfileIdentity.read(prefs)) }
+    val scroll = rememberScrollState()
+    val photo = loadImage(identity.photo, profilePhotoMaxSide)
+    val cover = loadImage(identity.cover, 1280)
+    if (photo == null || cover == null) return
 
     Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxWidth().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        EditableProfileHeader(identity) { updated ->
+        EditableProfileHeader(identity, photo.bitmap, cover.bitmap) { updated ->
             updated.save(context.contentResolver, prefs, identity)
             identity = updated
         }

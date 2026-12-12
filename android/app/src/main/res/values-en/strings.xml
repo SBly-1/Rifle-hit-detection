@@ -109,6 +109,8 @@
     <string name="progress_daily_average">Daily average score</string>
     <string name="progress_daily_group_area">Daily average group area, mm²</string>
     <string name="progress_no_groups">No target groups in this period</string>
+    <string name="progress_training_hotspot">Most frequent hit area</string>
+    <string name="progress_choose_training">Choose training</string>
     <string name="progress_empty_chart">No scores in this period</string>
     <string name="progress_previous">Earlier</string>
     <string name="progress_next">Later</string>
@@ -199,6 +201,7 @@
     <string name="training_note">Note</string>
     <string name="save_failed">Could not save the session. Try again.</string>
     <string name="privacy_policy">Privacy policy</string>
+    <string name="settings_support">Support: %1$s</string>
     <string name="target_board">10 m air rifle target</string>
     <string name="target_title">Air rifle · 10 m</string>
     <string name="target_hint">Drag across the target. A circle appears just above and to the right of your finger. Lift your finger to save the mark.</string>

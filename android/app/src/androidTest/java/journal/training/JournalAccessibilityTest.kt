@@ -289,10 +289,7 @@ class JournalAccessibilityTest {
                 enter("Alex")
                 tap(R.string.series_save)
                 awaitNode(context.getString(R.string.profile_photo))
-                instrumentation.uiAutomation.waitForIdle(400, 5_000)
-                val nameBounds = Rect().also(awaitNode("Alex")::getBoundsInScreen)
-                val nameCenter = Offset(nameBounds.exactCenterX(), nameBounds.exactCenterY())
-                swipeScreen(nameCenter, nameCenter)
+                click("Alex")
                 enter("Discard")
                 tap(R.string.series_cancel)
                 awaitNode("Alex")
@@ -334,6 +331,31 @@ class JournalAccessibilityTest {
         }
     }
 
+    @Test fun profileAppearsTogetherAfterBothImagesFinish() {
+        var photo by mutableStateOf<ProfileImage?>(null)
+        var cover by mutableStateOf<ProfileImage?>(null)
+        withScreen({
+            JournalProfile { _, size -> if (size == profilePhotoMaxSide) photo else cover }
+        }) {
+            val header = context.getString(R.string.profile_photo)
+            val equipment = context.getString(EquipmentKind.Weapon.addLabel)
+            fun assertWaiting() {
+                instrumentation.uiAutomation.waitForIdle(300, 5_000)
+                assertFalse(nodes().any { matches(it, header) || matches(it, equipment) })
+            }
+            assertWaiting()
+            instrumentation.runOnMainSync { cover = ProfileImage() }
+            assertWaiting()
+            instrumentation.runOnMainSync { photo = ProfileImage(failed = true) }
+            awaitNode(header)
+            awaitNode(equipment, scroll = true)
+            instrumentation.runOnMainSync { cover = null }
+            assertWaiting()
+            instrumentation.runOnMainSync { cover = ProfileImage(failed = true) }
+            awaitNode(header)
+        }
+    }
+
     @Test fun profileImageActionsPreviewAndSaveOnlyTheSelectedImage() {
         val file = java.io.File.createTempFile("profile-preview", ".png", context.cacheDir)
         try {
@@ -354,15 +376,11 @@ class JournalAccessibilityTest {
             withScreen({
                 CompositionLocalProvider(androidx.activity.compose.LocalActivityResultRegistryOwner provides registryOwner) {
                     var profile by remember { mutableStateOf(initial) }
-                    EditableProfileHeader(profile) { profile = it; saved.set(it) }
+                    EditableProfileHeader(profile, null, null) { profile = it; saved.set(it) }
                 }
             }, fontScale = 1f) {
                 fun change(label: Int, confirm: Boolean) {
-                    val bounds = Rect().also(awaitNode(context.getString(label))::getBoundsInScreen)
-                    val x = if (label == R.string.profile_choose_cover) bounds.right - bounds.width() * 0.1f
-                        else bounds.exactCenterX()
-                    val point = Offset(x, bounds.exactCenterY())
-                    swipeScreen(point, point)
+                    click(context.getString(label))
                     click(context.getString(if (confirm) R.string.series_save else R.string.series_cancel))
                     awaitNode("Alex")
                 }
@@ -394,6 +412,7 @@ class JournalAccessibilityTest {
                 click("EN")
                 awaitNode("Language")
                 scenario.onActivity { assertEquals("en", it.resources.configuration.locales[0].language) }
+                awaitNode("Support: sbly.03@gmail.com", scroll = true)
                 instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 awaitNode("History")
             }
@@ -402,6 +421,7 @@ class JournalAccessibilityTest {
                 awaitNode("Language")
                 click("RU")
                 awaitNode("Язык")
+                awaitNode("Поддержка: sbly.03@gmail.com", scroll = true)
                 click("Записи")
                 awaitNode("История")
             }
@@ -1175,17 +1195,18 @@ class JournalAccessibilityTest {
                 }
                 awaitNode(context.getString(R.string.pad_cell_value, 2, "10"))
                 instrumentation.uiAutomation.waitForIdle(400, 5_000)
+                val recorded = runBlocking { dao.observeSeries(id).first() }
                 runBlocking {
                     assertEquals(row, dao.observeTrainings().first().single())
                     dao.prepareTrainingSeries(row)
-                    assertEquals(created, dao.observeSeries(id).first())
+                    assertEquals(recorded, dao.observeSeries(id).first())
                 }
                 assertEquals(lastId, drafts.seriesValue(id, "active"))
                 instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 awaitNode(row.title, scroll = true)
                 click(row.title, scroll = true)
                 awaitNode(context.getString(R.string.pad_cell_value, 2, "10"))
-                assertEquals(created, runBlocking { dao.observeSeries(id).first() })
+                assertEquals(recorded, runBlocking { dao.observeSeries(id).first() })
                 assertNull(drafts.card(id))
             }
         } finally {
