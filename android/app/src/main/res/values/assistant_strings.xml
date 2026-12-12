@@ -1,0 +1,25 @@
+<resources>
+    <string name="assistant_title">ИИ-ассистент журнала</string>
+    <string name="assistant_close">Свернуть ИИ-ассистента</string>
+    <string name="assistant_privacy">По выбранному вопросу GigaChat получает даты, время и число записей. Названия, заметки и фотографии остаются на устройстве.</string>
+    <string name="assistant_connect">Подключить GigaChat</string>
+    <string name="assistant_change_key">Изменить подключение GigaChat</string>
+    <string name="assistant_key">Ключ авторизации (Base64)</string>
+    <string name="assistant_remove_key">Удалить ключ</string>
+    <string name="assistant_scope_personal">Личный проект</string>
+    <string name="assistant_scope_business">Бизнес · предоплата</string>
+    <string name="assistant_scope_corporate">Бизнес · постоплата</string>
+    <string name="assistant_question_period">Что было за период?</string>
+    <string name="assistant_question_compare">Сравнить последние две тренировки</string>
+    <string name="assistant_empty_period">За этот период нет завершённых тренировок.</string>
+    <string name="assistant_need_two">Для сравнения нужны две завершённые тренировки в выбранном периоде.</string>
+    <string name="assistant_wait">Подождите…</string>
+    <string name="assistant_sources">Записи журнала</string>
+    <string name="assistant_source_limit">Показано %1$d из %2$d записей</string>
+    <string name="assistant_storage_error">Не удалось сохранить или прочитать ключ на устройстве. Проверьте подключение в карточке ассистента.</string>
+    <string name="assistant_auth_error">GigaChat отклонил запрос. Проверьте ключ и тип проекта.</string>
+    <string name="assistant_limit_error">GigaChat ограничил число запросов. Попробуйте позже.</string>
+    <string name="assistant_tls_error">Не удалось подтвердить сертификат GigaChat.</string>
+    <string name="assistant_network_error">Не удалось связаться с GigaChat. Проверьте интернет и повторите запрос.</string>
+    <string name="assistant_service_error">GigaChat не вернул ответ. Повторите запрос позже.</string>
+</resources>
