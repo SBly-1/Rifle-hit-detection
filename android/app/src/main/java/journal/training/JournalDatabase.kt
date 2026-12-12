@@ -171,11 +171,7 @@ abstract class JournalDao : ImportQueries() {
     abstract fun observeTargetGroupPoints(firstDay: String, endExclusive: String): Flow<List<TargetGroupPoint>>
 
     @Query("""
-        SELECT DISTINCT t.id AS id, t.date AS date, t.time AS time, t.title AS title
-        FROM trainings AS t
-        JOIN series AS s ON s.trainingId = t.id
-        JOIN marks AS m ON m.seriesId = s.id AND m.page = 'Target'
-        ORDER BY t.date DESC, t.time DESC, t.id
+        SELECT id, date, title FROM trainings ORDER BY date DESC, time DESC, id
     """)
     abstract fun observeTargetTrainingOptions(): Flow<List<TargetTrainingOption>>
 

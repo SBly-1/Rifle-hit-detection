@@ -132,12 +132,12 @@ private val targetInk = Color(0xFF302C28)
 private val markColor = Color(0xFFCC532F)
 
 @Composable
-internal fun TargetHotspotBoard(hotspot: TrainingHotspot, modifier: Modifier = Modifier) {
+internal fun TargetHotspotBoard(hotspot: TrainingHotspot?, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val shape = MaterialTheme.shapes.medium
     val targetPaper = if (isSystemInDarkTheme()) Color(0xFFB7A99A) else Color(0xFFF4EBDF)
-    val description = stringResource(R.string.target_hotspot)
+    val description = stringResource(if (hotspot == null) R.string.target_board else R.string.target_hotspot)
     BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         val side = minOf(maxWidth, 360.dp)
         val sidePx = with(density) { side.toPx() }
@@ -151,6 +151,7 @@ internal fun TargetHotspotBoard(hotspot: TrainingHotspot, modifier: Modifier = M
         ) {
             drawRect(targetPaper)
             drawTarget(size.width, emptyList(), emptyList(), null, targetPaper, labels)
+            if (hotspot == null) return@Canvas
             val center = Offset(hotspot.x.toFloat() * size.width, hotspot.y.toFloat() * size.height)
             val radius = size.width * AirRifleTarget.pelletRadiusFraction * 3f
             val alpha = hotspot.intensity.coerceIn(.35f, .82f)

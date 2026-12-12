@@ -79,13 +79,13 @@ class PeriodProgressTest {
             val draftSeries = create("C", monday, exercise, false, "7")
             create("previous", "2024-12-29", exercise, true, "10")
             create("next", "2025-01-06", exercise, true, "10")
-            dao.insertMark(MarkRow(seriesId = series, position = 0, x = .5, y = .4,
+            dao.insertMark(MarkRow(seriesId = series, page = MarkPage.Target, position = 0, x = .5, y = .4,
                 resultId = dao.results(series).first().id))
             dao.addMark(draftSeries, MarkPage.Target, .4, .45)
             val targetOptions = dao.observeTargetTrainingOptions().first()
-            assertEquals(listOf("C", "A"), targetOptions.map { it.id })
-            assertEquals(listOf("C", "A"), dao.observeTargetGroupPoints(week.first.toString(), week.endExclusive.toString())
-                .first().map { it.trainingId }.distinct())
+            assertEquals(listOf("next", "A", "B", "C", "previous"), targetOptions.map { it.id })
+            assertEquals(setOf("C", "A"), dao.observeTargetGroupPoints(week.first.toString(), week.endExclusive.toString())
+                .first().map { it.trainingId }.toSet())
             assertEquals(1, dao.observeTrainingHotspotPoints("C").first().size)
             dao.addMark(series, MarkPage.Sheet, .2, .5)
             val history = dao.observeHistory()
