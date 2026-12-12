@@ -16,4 +16,6 @@
     <string name="training_note">Заметка</string>
     <string name="save_failed">Не удалось сохранить тренировку. Попробуйте ещё раз.</string>
     <string name="privacy_policy">Политика конфиденциальности</string>
+    <string name="settings_support">Поддержка: %1$s</string>
+    <string name="support_email" translatable="false">sbly.03@gmail.com</string>
 </resources>

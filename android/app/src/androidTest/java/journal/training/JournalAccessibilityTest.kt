@@ -412,6 +412,7 @@ class JournalAccessibilityTest {
                 click("EN")
                 awaitNode("Language")
                 scenario.onActivity { assertEquals("en", it.resources.configuration.locales[0].language) }
+                awaitNode("Support: sbly.03@gmail.com", scroll = true)
                 instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK)
                 awaitNode("History")
             }
@@ -420,6 +421,7 @@ class JournalAccessibilityTest {
                 awaitNode("Language")
                 click("RU")
                 awaitNode("Язык")
+                awaitNode("Поддержка: sbly.03@gmail.com", scroll = true)
                 click("Записи")
                 awaitNode("История")
             }

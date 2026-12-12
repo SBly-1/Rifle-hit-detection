@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -255,6 +256,10 @@ private fun JournalSettingsScreen(dao: JournalDao, modifier: Modifier) {
         HorizontalDivider()
         BackupActions(dao)
         PrivacyPolicyAction()
+        SelectionContainer {
+            Text(stringResource(R.string.settings_support, stringResource(R.string.support_email)),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

@@ -201,6 +201,7 @@
     <string name="training_note">Note</string>
     <string name="save_failed">Could not save the session. Try again.</string>
     <string name="privacy_policy">Privacy policy</string>
+    <string name="settings_support">Support: %1$s</string>
     <string name="target_board">10 m air rifle target</string>
     <string name="target_title">Air rifle · 10 m</string>
     <string name="target_hint">Drag across the target. A circle appears just above and to the right of your finger. Lift your finger to save the mark.</string>
