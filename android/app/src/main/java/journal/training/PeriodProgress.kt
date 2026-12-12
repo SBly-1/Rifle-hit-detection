@@ -7,6 +7,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -14,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,6 +26,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -35,6 +41,8 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 data class PeriodScore(
     val resultId: String,
@@ -48,11 +56,50 @@ data class PeriodScore(
 data class TargetGroupPoint(
     val date: String,
     val seriesId: String,
+    val trainingId: String,
     val x: Double,
     val y: Double,
 )
 
+data class TargetTrainingOption(
+    val id: String,
+    val date: String,
+    val time: String?,
+    val title: String,
+)
+
+data class TrainingHotspotPoint(val x: Double, val y: Double)
+
+data class TrainingHotspot(val x: Double, val y: Double, val intensity: Float, val shots: Int)
+
 data class DailyGroupArea(val date: String, val averageAreaMm2: Double, val groups: Int)
+
+internal fun trainingHotspot(points: List<TrainingHotspotPoint>): TrainingHotspot? {
+    if (points.isEmpty()) return null
+    val sigma = AirRifleTarget.pelletRadiusFraction.toDouble()
+    val variance = 2.0 * sigma * sigma
+    val steps = 100
+    var maxDensity = -1.0
+    var centerX = .5
+    var centerY = .5
+    for (yi in 0..steps) {
+        val y = yi.toDouble() / steps
+        for (xi in 0..steps) {
+            val x = xi.toDouble() / steps
+            val density = points.sumOf { shot ->
+                val dx = x - shot.x
+                val dy = y - shot.y
+                kotlin.math.exp(-(dx * dx + dy * dy) / variance)
+            }
+            if (density > maxDensity) {
+                maxDensity = density
+                centerX = x
+                centerY = y
+            }
+        }
+    }
+    return TrainingHotspot(centerX, centerY, (1.0 - kotlin.math.exp(-maxDensity)).toFloat(), points.size)
+}
 
 internal fun dailyGroupAreas(points: List<TargetGroupPoint>, range: ProgressRange): List<DailyGroupArea> {
     val areasByDay = linkedMapOf<String, MutableList<Double>>()
@@ -116,6 +163,7 @@ private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu")
 internal fun PeriodProgressScreen(dao: JournalDao, modifier: Modifier, onBack: () -> Unit) {
     var period by rememberSaveable { mutableStateOf(ProgressPeriod.Week) }
     var anchor by rememberSaveable { mutableStateOf(LocalDate.now().toString()) }
+    var selectedTrainingId by rememberSaveable { mutableStateOf<String?>(null) }
     val range = remember(period, anchor) { period.range(LocalDate.parse(anchor)) }
 
     BackHandler(onBack = onBack)
@@ -143,12 +191,79 @@ internal fun PeriodProgressScreen(dao: JournalDao, modifier: Modifier, onBack: (
             val targetPoints by remember {
                 dao.observeTargetGroupPoints(range.first.toString(), range.endExclusive.toString())
             }.collectAsState(initial = null)
+            val targetTrainings by remember {
+                dao.observeTargetTrainingOptions()
+            }.collectAsState(initial = null)
+            val selectedTraining = targetTrainings.orEmpty().firstOrNull { it.id == selectedTrainingId }
+                ?: targetTrainings.orEmpty().firstOrNull()
+            LaunchedEffect(targetTrainings, selectedTraining?.id) {
+                if (selectedTrainingId != selectedTraining?.id) selectedTrainingId = selectedTraining?.id
+            }
+            val hotspotFlow: Flow<List<TrainingHotspotPoint>> = remember(dao, selectedTraining?.id) {
+                selectedTraining?.let { dao.observeTrainingHotspotPoints(it.id) }
+                    ?: flowOf(emptyList())
+            }
+            val hotspotPoints by hotspotFlow.collectAsState(initial = emptyList())
             val groups = remember(targetPoints, range) {
                 targetPoints?.let { dailyGroupAreas(it, range) }
             }
             DailyResultsChart(range, days, showShotCounts = false)
             DailyResultsChart(range, days, showShotCounts = true)
             DailyGroupAreaChart(range, groups)
+            TrainingHotspotCard(targetTrainings, selectedTraining, hotspotPoints) {
+                selectedTrainingId = it
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrainingHotspotCard(
+    trainings: List<TargetTrainingOption>?,
+    selected: TargetTrainingOption?,
+    points: List<TrainingHotspotPoint>,
+    onSelect: (String) -> Unit,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    val dateTimeFormat = remember(locale) { DateTimeFormatter.ofPattern("dd.MM.uuuu", locale) }
+    val labels = trainings.orEmpty().associateWith { training ->
+        "${LocalDate.parse(training.date).format(dateTimeFormat)} · ${training.title}"
+    }
+    val duplicateLabels = labels.values.groupingBy { it }.eachCount()
+    fun label(training: TargetTrainingOption): String {
+        val base = labels[training].orEmpty()
+        return if ((duplicateLabels[base] ?: 0) > 1) "$base · ${training.id.take(6)}" else base
+    }
+    val hotspot = remember(points) { trainingHotspot(points) }
+    var expanded by remember { mutableStateOf(false) }
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(stringResource(R.string.progress_training_hotspot), style = MaterialTheme.typography.titleMedium)
+            Box {
+                OutlinedButton(onClick = { expanded = true }, enabled = !trainings.isNullOrEmpty()) {
+                    Text(stringResource(R.string.progress_choose_training))
+                }
+                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                    trainings.orEmpty().forEach { training ->
+                        DropdownMenuItem(
+                            text = { Text(label(training)) },
+                            onClick = {
+                                onSelect(training.id)
+                                expanded = false
+                            },
+                        )
+                    }
+                }
+            }
+            when {
+                trainings == null -> Unit
+                selected == null || hotspot == null -> Unit
+                else -> TargetHotspotBoard(hotspot)
+            }
         }
     }
 }

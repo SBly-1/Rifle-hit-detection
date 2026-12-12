@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -128,6 +130,42 @@ internal object AirRifleTarget {
 private const val touchZoom = 1.75f
 private val targetInk = Color(0xFF302C28)
 private val markColor = Color(0xFFCC532F)
+
+@Composable
+internal fun TargetHotspotBoard(hotspot: TrainingHotspot, modifier: Modifier = Modifier) {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val shape = MaterialTheme.shapes.medium
+    val targetPaper = if (isSystemInDarkTheme()) Color(0xFFB7A99A) else Color(0xFFF4EBDF)
+    val description = stringResource(R.string.target_hotspot)
+    BoxWithConstraints(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val side = minOf(maxWidth, 360.dp)
+        val sidePx = with(density) { side.toPx() }
+        val labelSize = with(density) { (sidePx * .032f).toSp() }
+        val labels = remember(measurer, labelSize) {
+            (1..8).map { measurer.measure(it.toString(), TextStyle(fontSize = labelSize)) }
+        }
+        Canvas(
+            Modifier.size(side).clip(shape).border(1.dp, MaterialTheme.colorScheme.outline, shape)
+                .semantics { contentDescription = description },
+        ) {
+            drawRect(targetPaper)
+            drawTarget(size.width, emptyList(), emptyList(), null, targetPaper, labels)
+            val center = Offset(hotspot.x.toFloat() * size.width, hotspot.y.toFloat() * size.height)
+            val radius = size.width * AirRifleTarget.pelletRadiusFraction * 3f
+            val alpha = hotspot.intensity.coerceIn(.35f, .82f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(markColor.copy(alpha = alpha), markColor.copy(alpha = alpha * .65f), markColor.copy(alpha = 0f)),
+                    center = center,
+                    radius = radius,
+                ),
+                radius = radius,
+                center = center,
+            )
+        }
+    }
+}
 
 // Size the centered square so that its margins also fit the preview at every edge.
 internal class TargetViewport(width: Int, height: Int, clearance: Float, sideInset: Float) {

@@ -161,15 +161,32 @@ abstract class JournalDao : ImportQueries() {
     abstract fun observeEarlierSeriesValues(seriesId: String): Flow<List<String>>
 
     @Query("""
-        SELECT t.date AS date, m.seriesId AS seriesId, m.x AS x, m.y AS y
+        SELECT t.date AS date, m.seriesId AS seriesId, t.id AS trainingId, m.x AS x, m.y AS y
         FROM marks AS m
         JOIN series AS s ON s.id = m.seriesId
         JOIN trainings AS t ON t.id = s.trainingId
-        WHERE m.page = 'Target' AND t.completed = 1
-          AND t.date >= :firstDay AND t.date < :endExclusive
+        WHERE m.page = 'Target' AND t.date >= :firstDay AND t.date < :endExclusive
         ORDER BY t.date, m.seriesId, m.position
     """)
     abstract fun observeTargetGroupPoints(firstDay: String, endExclusive: String): Flow<List<TargetGroupPoint>>
+
+    @Query("""
+        SELECT DISTINCT t.id AS id, t.date AS date, t.time AS time, t.title AS title
+        FROM trainings AS t
+        JOIN series AS s ON s.trainingId = t.id
+        JOIN marks AS m ON m.seriesId = s.id AND m.page = 'Target'
+        ORDER BY t.date DESC, t.time DESC, t.id
+    """)
+    abstract fun observeTargetTrainingOptions(): Flow<List<TargetTrainingOption>>
+
+    @Query("""
+        SELECT m.x AS x, m.y AS y
+        FROM marks AS m
+        JOIN series AS s ON s.id = m.seriesId
+        WHERE s.trainingId = :trainingId AND m.page = 'Target'
+        ORDER BY s.position, m.position
+    """)
+    abstract fun observeTrainingHotspotPoints(trainingId: String): Flow<List<TrainingHotspotPoint>>
 
     @Query("UPDATE marks SET resultId = :resultId, value = NULL WHERE id = :id")
     protected abstract suspend fun setMarkResult(id: String, resultId: String?)

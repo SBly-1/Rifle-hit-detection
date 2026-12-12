@@ -109,6 +109,8 @@
     <string name="progress_daily_average">Daily average score</string>
     <string name="progress_daily_group_area">Daily average group area, mm²</string>
     <string name="progress_no_groups">No target groups in this period</string>
+    <string name="progress_training_hotspot">Most frequent hit area</string>
+    <string name="progress_choose_training">Choose training</string>
     <string name="progress_empty_chart">No scores in this period</string>
     <string name="progress_previous">Earlier</string>
     <string name="progress_next">Later</string>

@@ -48,6 +48,8 @@ class PeriodProgressUiTest {
                 await("$day: 1")
                 await(context.getString(R.string.progress_daily_group_area))
                 await(context.getString(R.string.progress_no_groups))
+                await(context.getString(R.string.progress_training_hotspot))
+                await(context.getString(R.string.progress_choose_training))
                 val added = dao.appendResults(series, listOf("0")).single()
                 await("$day: 2")
                 dao.deleteResult(series, added.id)
@@ -70,6 +72,32 @@ class PeriodProgressUiTest {
                 await("Баланс")
                 click(context.getString(R.string.nav_analytics))
                 awaitRange(ProgressPeriod.Month, first.plusMonths(1))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun trainingHotspotPickerUsesTrainingNameAndDate(): Unit = runBlocking {
+        val db = Room.inMemoryDatabaseBuilder(context, JournalDatabase::class.java).build()
+        try {
+            val dao = db.journalDao()
+            val today = LocalDate.now()
+            dao.insertTraining(TrainingRow("balance", today.toString(), "Баланс", completed = true))
+            val series = dao.addSeries("balance", null)
+            dao.addMark(series, MarkPage.Target, .4, .4)
+            val format = DateTimeFormatter.ofPattern("dd.MM.uuuu")
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { it.setContent { MaterialTheme { TrainingJournal(dao) } } }
+                click(context.getString(R.string.nav_analytics))
+                await(context.getString(R.string.progress_training_hotspot))
+                val chooseTraining = context.getString(R.string.progress_choose_training)
+                click(chooseTraining)
+                val trainingOption = "${today.format(format)} · Баланс"
+                await(trainingOption)
+                click(trainingOption)
+                await(chooseTraining)
             }
         } finally {
             db.close()

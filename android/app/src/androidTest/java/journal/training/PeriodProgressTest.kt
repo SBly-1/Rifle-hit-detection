@@ -13,6 +13,23 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PeriodProgressTest {
     @Test
+    fun selectedTrainingHotspotFindsMostOverlaidAreaWithoutMixingOtherTrainings() {
+        val points = listOf(
+            TargetGroupPoint("2026-12-07", "s1", "chosen", .24, .26),
+            TargetGroupPoint("2026-12-07", "s1", "chosen", .25, .26),
+            TargetGroupPoint("2026-12-07", "s2", "chosen", .26, .25),
+            TargetGroupPoint("2026-12-07", "s2", "chosen", .25, .24),
+            TargetGroupPoint("2026-12-07", "other", "other", .75, .75),
+        )
+        val hotspot = trainingHotspot(points.filter { it.trainingId == "chosen" }
+            .map { TrainingHotspotPoint(it.x, it.y) })!!
+        assertEquals(4, hotspot.shots)
+        assertEquals(.25, hotspot.x, .02)
+        assertEquals(.25, hotspot.y, .02)
+        assertEquals(null, trainingHotspot(emptyList()))
+    }
+
+    @Test
     fun weekAcrossYearAndLeapMonthUseLocalCalendarBoundaries() {
         val week = ProgressPeriod.Week.range(LocalDate.parse("2025-01-05"))
         assertEquals(ProgressRange(LocalDate.parse("2024-12-30"), LocalDate.parse("2025-01-06")), week)
@@ -24,11 +41,11 @@ class PeriodProgressTest {
     fun targetGroupAreaIsAveragedAcrossSeriesInEachDay() {
         val week = ProgressPeriod.Week.range(LocalDate.parse("2026-12-07"))
         val points = listOf(
-            TargetGroupPoint("2026-12-07", "one", .2, .2),
-            TargetGroupPoint("2026-12-07", "one", .6, .6),
-            TargetGroupPoint("2026-12-07", "two", .5, .5),
-            TargetGroupPoint("2026-12-08", "three", .4, .4),
-            TargetGroupPoint("2026-12-14", "outside", .5, .5),
+            TargetGroupPoint("2026-12-07", "one", "training", .2, .2),
+            TargetGroupPoint("2026-12-07", "one", "training", .6, .6),
+            TargetGroupPoint("2026-12-07", "two", "training", .5, .5),
+            TargetGroupPoint("2026-12-08", "three", "training", .4, .4),
+            TargetGroupPoint("2026-12-14", "outside", "training", .5, .5),
         )
         val groups = dailyGroupAreas(points, week)
         assertEquals(listOf("2026-12-07", "2026-12-08"), groups.map { it.date })
@@ -59,11 +76,17 @@ class PeriodProgressTest {
             }
             val series = create("A", monday, exercise, true, "8", "0")
             create("B", monday, exercise, true)
-            create("C", monday, exercise, false, "7")
+            val draftSeries = create("C", monday, exercise, false, "7")
             create("previous", "2024-12-29", exercise, true, "10")
             create("next", "2025-01-06", exercise, true, "10")
             dao.insertMark(MarkRow(seriesId = series, position = 0, x = .5, y = .4,
                 resultId = dao.results(series).first().id))
+            dao.addMark(draftSeries, MarkPage.Target, .4, .45)
+            val targetOptions = dao.observeTargetTrainingOptions().first()
+            assertEquals(listOf("C", "A"), targetOptions.map { it.id })
+            assertEquals(listOf("C", "A"), dao.observeTargetGroupPoints(week.first.toString(), week.endExclusive.toString())
+                .first().map { it.trainingId }.distinct())
+            assertEquals(1, dao.observeTrainingHotspotPoints("C").first().size)
             dao.addMark(series, MarkPage.Sheet, .2, .5)
             val history = dao.observeHistory()
             val scores = dao.observePeriodScores(week.first.toString(), week.endExclusive.toString(), exercise)
