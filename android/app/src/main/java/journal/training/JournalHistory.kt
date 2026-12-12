@@ -109,7 +109,10 @@ internal fun JournalHome(
             tabs.SaveableStateProvider(tab.name) {
                 when (tab) {
                     JournalTab.Settings -> JournalSettingsScreen(dao, Modifier.fillMaxSize().padding(padding))
-                    JournalTab.Analytics -> PeriodProgressScreen(dao, Modifier.fillMaxSize().padding(padding), onBack = onCloseAnalytics)
+                    JournalTab.Analytics -> PeriodProgressScreen(
+                        dao, entries, Modifier.fillMaxSize().padding(padding),
+                        onBack = onCloseAnalytics, onOpen = onOpen,
+                    )
                     JournalTab.Profile -> Box(Modifier.padding(padding)) { JournalProfile() }
                     JournalTab.Records -> HistoryFeed(entries, filter, onFilterChange, onOpen, onProgress, onDelete, listState,
                         bottomPadding = padding.calculateBottomPadding() + if (voiceBar == null) 144.dp else 12.dp)
